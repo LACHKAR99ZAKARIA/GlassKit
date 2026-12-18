@@ -48,6 +48,8 @@ GlassTabView(items: items, selection: $tab) { id in
                                 // .custom: toujours GlassKit
 ```
 
+**Navigation:** mets la `NavigationStack` DANS chaque onglet (dans la closure de contenu), pas autour du `GlassTabView`. Sinon un push recouvre tout l'écran, barre comprise (c'est le même comportement qu'un `TabView` système).
+
 En natif: `.tint(_:)` colore l'onglet sélectionné; `glassTabBarColors` et `compact` ne s'appliquent pas (le système décide); une icône `.custom { vue }` est figée en image (elle suit la couleur de l'onglet). `glassForceFallback` force la barre GlassKit.
 
 ### Icônes des onglets

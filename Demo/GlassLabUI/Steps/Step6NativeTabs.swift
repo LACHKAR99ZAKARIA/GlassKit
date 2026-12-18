@@ -2,9 +2,38 @@ import SwiftUI
 import GlassKit
 
 /// ÉTAPE 6 — `GlassTabView`: la barre système sur iOS 26+, ou celle de GlassKit.
+/// "Comme une vraie app": `GlassTabView` à la racine (plein écran), une `NavigationStack`
+/// dans chaque onglet, et un push vers un détail.
 struct Step6NativeTabs: View {
-    @State private var tab = 0
     @State private var style: GlassTabBarStyle = .automatic
+    @State private var showApp = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Picker("Barre", selection: $style) {
+                Text("automatic").tag(GlassTabBarStyle.automatic)
+                Text("custom").tag(GlassTabBarStyle.custom)
+            }
+            .pickerStyle(.segmented)
+            Text("automatic = barre système sur iOS 26+, GlassKit avant.\ncustom = toujours GlassKit.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button("Ouvrir l'app en plein écran") { showApp = true }
+                .buttonStyle(.borderedProminent)
+            Spacer()
+        }
+        .padding(16)
+        .navigationTitle("6 · TabView natif")
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showApp) {
+            DemoApp(style: style) { showApp = false }
+        }
+    }
+}
+
+private struct DemoApp: View {
+    let style: GlassTabBarStyle
+    let close: () -> Void
+    @State private var tab = 0
 
     private let items = [
         GlassTabItem(id: 0, title: "Chats", symbol: "bubble.left.and.bubble.right.fill"),
@@ -19,33 +48,33 @@ struct Step6NativeTabs: View {
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Barre", selection: $style) {
-                Text("automatic (système iOS 26+)").tag(GlassTabBarStyle.automatic)
-                Text("custom (GlassKit)").tag(GlassTabBarStyle.custom)
-            }
-            .pickerStyle(.segmented)
-            .padding(12)
-
-            GlassTabView(items: items, selection: $tab) { id in
+        GlassTabView(items: items, selection: $tab) { id in
+            NavigationStack {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(0..<12, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(Color(hue: Double(i + id * 3) * 0.09, saturation: 0.7, brightness: 0.9))
-                                .frame(height: 90)
-                                .overlay(Text("\(items[id].title) · \(i + 1)")
-                                    .font(.headline).foregroundStyle(.white))
+                            NavigationLink {
+                                Text("Détail \(items[id].title) · \(i + 1)").font(.title)
+                                    .navigationTitle("Détail")
+                            } label: {
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .fill(Color(hue: Double(i + id * 3) * 0.09, saturation: 0.7, brightness: 0.9))
+                                    .frame(height: 90)
+                                    .overlay(Text("\(items[id].title) · \(i + 1)")
+                                        .font(.headline).foregroundStyle(.white))
+                            }
                         }
                     }
                     .padding(16)
                     .padding(.bottom, 80)
                 }
+                .navigationTitle(items[id].title)
+                .toolbar {
+                    if id == 0 { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", action: close) } }
+                }
             }
-            .glassTabBarStyle(style)
         }
-        .navigationTitle("6 · TabView natif")
-        .navigationBarTitleDisplayMode(.inline)
+        .glassTabBarStyle(style)
     }
 }
 
