@@ -7,6 +7,7 @@ import GlassKit
 struct Step5TabBar: View {
     @State private var selection = 0
     @State private var compact = false
+    @State private var clearBackground = false
     enum Palette: String, CaseIterable { case system, orange, custom }
     @State private var palette: Palette = .system
 
@@ -48,6 +49,7 @@ struct Step5TabBar: View {
                     }
                     GlassTabBar(items: items, selection: $selection, compact: compact)
                         // Comme un TabView natif: `.tint` colore l'onglet sélectionné.
+                        .glassTabBarBackground(clearBackground ? .clear : .regular)
                         .tint(palette == .orange ? .orange : nil)
                         // Couleurs explicites (sélectionné / non sélectionné).
                         .glassTabBarColors(
@@ -59,6 +61,7 @@ struct Step5TabBar: View {
             },
             controls: {
                 Toggle("Compacte (icônes seules)", isOn: $compact)
+                Toggle("Fond clear", isOn: $clearBackground)
                 Picker("Couleurs", selection: $palette) {
                     ForEach(Palette.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }

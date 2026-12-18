@@ -69,6 +69,15 @@ let items = [
 
 Les images sont rendues en mode `template` (une seule couleur) dans une zone de 24 × 24 pt (22 en mode compact).
 
+### Fond de la barre: givré ou clair
+
+```swift
+GlassTabBar(items: items, selection: $tab)
+    .glassTabBarBackground(.clear)   // .regular (défaut, givré) ou .clear (verre clair)
+```
+
+`.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).
+
 ### Couleurs de la tab bar
 
 | Besoin | API |

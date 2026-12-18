@@ -63,12 +63,27 @@ public struct GlassTabItem: Identifiable {
     }
 }
 
+/// Fond de verre de la barre.
+public enum GlassTabBarBackground: Sendable {
+    /// Verre givré, lisible (défaut).
+    case regular
+    /// Verre clair, presque transparent: plus de réfraction, moins de lisibilité.
+    case clear
+}
+
 extension EnvironmentValues {
+    @Entry var glassTabBarBackground: GlassTabBarBackground = .regular
     @Entry var glassTabBarSelectedColor: Color? = nil
     @Entry var glassTabBarUnselectedColor: Color? = nil
 }
 
 extension View {
+    /// Fond de la barre: `.regular` (givré, défaut) ou `.clear` (verre clair).
+    /// Sans effet sur la barre système de `GlassTabView` (le système décide).
+    public func glassTabBarBackground(_ background: GlassTabBarBackground) -> some View {
+        environment(\.glassTabBarBackground, background)
+    }
+
     /// Couleurs des onglets, comme la configuration d'une `UITabBar` native.
     ///
     /// - `selected`: couleur des onglets recouverts par la bulle. Par défaut: `.tint`
@@ -87,6 +102,7 @@ public struct GlassTabBar: View {
     @Binding var selection: Int
     var compact: Bool                   // variante réduite: icônes seules
 
+    @Environment(\.glassTabBarBackground) private var background
     @Environment(\.glassTabBarSelectedColor) private var selectedColor
     @Environment(\.glassTabBarUnselectedColor) private var unselectedColor
 
@@ -160,7 +176,7 @@ public struct GlassTabBar: View {
                         }
                         .compositingGroup()
                 }
-                .glassSurface(Capsule(), tint: .untinted)
+                .glassSurface(Capsule(), tint: .untinted, clear: background == .clear)
 
                 // 2. La bulle: glass `clear` indépendant (hors de tout GlassEffectContainer,
                 // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
@@ -372,6 +388,21 @@ private struct PreviewBackdrop: View {
             ZStack(alignment: .bottom) {
                 PreviewBackdrop()
                 GlassTabBar(items: customIconItems, selection: $selection).padding(20)
+            }
+        }
+    }
+    return Demo()
+}
+
+#Preview("GlassTabBar · fond clear") {
+    struct Demo: View {
+        @State var selection = 1
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection)
+                    .glassTabBarBackground(.clear)
+                    .padding(20)
             }
         }
     }
