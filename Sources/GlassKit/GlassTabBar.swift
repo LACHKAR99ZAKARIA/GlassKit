@@ -46,6 +46,12 @@ public struct GlassTabItem: Identifiable {
         self.icon = icon
     }
 
+    /// Nom du SF Symbol (compatibilité 1.0.0). Chaîne vide si l'icône n'est pas un `.symbol`.
+    public var symbol: String {
+        if case .symbol(let name) = icon { return name }
+        return ""
+    }
+
     /// Raccourci: un SF Symbol.
     public init(id: Int, title: String, symbol: String) {
         self.init(id: id, title: title, icon: .symbol(symbol))
