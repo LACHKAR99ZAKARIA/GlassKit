@@ -242,7 +242,9 @@ public struct GlassTabBar: View {
         }
         return DragGesture(minimumDistance: 0)
             .onChanged { value in
-                // Tant que le doigt n'a pas vraiment bougé, on ne touche à rien: c'est peut-être un tap.
+                // La lentille s'agrandit dès l'appui, sans attendre que le doigt bouge.
+                if !lifted { withAnimation(Self.slide) { lifted = true } }
+                // Tant que le doigt n'a pas vraiment bougé, les bords restent en place: c'est peut-être un tap.
                 if !isDragging {
                     guard abs(value.translation.width) > Self.dragThreshold else { return }
                     isDragging = true
@@ -251,7 +253,6 @@ public struct GlassTabBar: View {
                     // Le bord avant rejoint le doigt en douceur (une seule fois), puis le suit.
                     withAnimation(Self.slide) { headPos = index(at: value.location.x) }
                     withAnimation(Self.gum) { tailPos = index(at: value.location.x) }
-                    withAnimation(Self.slide) { lifted = true }
                     return
                 }
                 let raw = index(at: value.location.x)
