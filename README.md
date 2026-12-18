@@ -36,6 +36,20 @@ GlassTabBar(items: items, selection: $selection)
     .glassTabBarColors(selected: .pink, unselected: .gray)      // ou couleurs explicites
 ```
 
+### Barre système ou barre GlassKit
+
+`GlassTabView` est un conteneur (contenu + barre). Sur iOS 26+ il utilise le vrai `TabView` système (lentille native, minimisation au scroll, sidebar iPad); avant iOS 26, ou en `.custom`, il affiche `GlassTabBar`.
+
+```swift
+GlassTabView(items: items, selection: $tab) { id in
+    switch id { case 0: Chats(); default: Settings() }
+}
+.glassTabBarStyle(.automatic)   // .automatic / .native: système sur iOS 26+, sinon GlassKit
+                                // .custom: toujours GlassKit
+```
+
+En natif: `.tint(_:)` colore l'onglet sélectionné; `glassTabBarColors` et `compact` ne s'appliquent pas (le système décide); une icône `.custom { vue }` est figée en image (elle suit la couleur de l'onglet). `glassForceFallback` force la barre GlassKit.
+
 ### Icônes des onglets
 
 Chaque onglet accepte un SF Symbol, une image d'assets, une `Image` ou n'importe quelle vue. L'icône prend la couleur de l'onglet (sélectionné ou non), comme un SF Symbol.
@@ -76,6 +90,7 @@ view.environment(\.glassForceFallback, true)
 | `GlassTint` | `.panel`, `.untinted`, `.clear`, `.custom(Color)` |
 | `Animation.glass` | ressort adapté à l'OS (`GlassSpring.legacy` / `.ios26`) |
 | `GlassTabBar` | barre avec une lentille en "chewing-gum" qui suit le doigt |
+| `GlassTabView` | conteneur: barre système sur iOS 26+, GlassKit sinon (`.glassTabBarStyle`) |
 | `GlassTabItem`, `GlassTabIcon` | onglet; icône = `.symbol`, `.asset`, `.image` ou `.custom { ... }` |
 | `GlassImpl` | quelle implémentation est active (`resolve`, `mergesShapes`) |
 

@@ -19,6 +19,7 @@ struct RootView: View {
                     NavigationLink("3 · Groupe et fusion de formes") { Step3Merge() }
                     NavigationLink("4 · Ressorts par version d'iOS") { Step4Spring() }
                     NavigationLink("5 · Tab bar + lentille liquide") { Step5TabBar() }
+                    NavigationLink("6 · TabView natif ou GlassKit") { Step6NativeTabs() }
                 }
             }
             .navigationTitle("GlassLabUI")
