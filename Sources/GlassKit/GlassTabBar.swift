@@ -96,11 +96,18 @@ public struct GlassTabBar: View {
     @State private var tailPos: CGFloat?
     /// La lentille est "soulevée" pendant l'appui.
     @State private var lifted = false
+    /// Vrai dès que le doigt a bougé assez pour que ce soit un drag (sinon: un tap).
+    @State private var isDragging = false
 
     private let inset: CGFloat = 4
 
-    /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme.
-    private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 110, damping: 11)
+    /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme (drag seulement).
+    private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 170, damping: 15)
+    /// Glissement vif et propre, identique sur toutes les versions d'iOS: tap, fin de drag,
+    /// changement de sélection venu de l'extérieur. (`.glass` legacy est suramorti: ~2 s.)
+    private static let slide = Animation.spring(duration: 0.32, bounce: 0.12)
+    /// Distance (pt) avant qu'un appui devienne un drag.
+    private static let dragThreshold: CGFloat = 6
 
     public var body: some View {
         GeometryReader { geo in
@@ -172,8 +179,10 @@ public struct GlassTabBar: View {
         }
         .frame(height: compact ? 52 : 64)
         .onChange(of: selection) { _, new in
-            // Changement venu de l'extérieur: le bord arrière rattrape en mou.
-            withAnimation(Self.gum) { tailPos = CGFloat(new) }
+            // Changement venu de l'extérieur (ou d'un tap, déjà géré): glissement vif.
+            // Si le geste a déjà placé le bord arrière sur la cible, on n'y touche pas.
+            guard tailPos != CGFloat(new) else { return }
+            withAnimation(Self.slide) { tailPos = CGFloat(new) }
         }
     }
 
@@ -219,26 +228,47 @@ public struct GlassTabBar: View {
     }
 
     /// Équivalent de TabSelectionRecognizer: un seul geste pour tap ET drag.
+    /// - Tap: la lentille glisse d'un bloc vers l'onglet touché (pas d'étirement, pas de saut).
+    /// - Drag: le bord avant colle au doigt, le bord arrière traîne (effet gomme).
     private func dragGesture(itemWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+        func index(at x: CGFloat) -> CGFloat {
+            min(max((x - inset) / itemWidth - 0.5, 0), CGFloat(items.count - 1))
+        }
+        return DragGesture(minimumDistance: 0)
             .onChanged { value in
-                let raw = min(max((value.location.x - inset) / itemWidth - 0.5, 0), CGFloat(items.count - 1))
-                if tailPos == nil { tailPos = CGFloat(selection) }
-                // Avant: colle au doigt, sans animation. Arrière: ressort mou.
+                // Tant que le doigt n'a pas vraiment bougé, on ne touche à rien: c'est peut-être un tap.
+                if !isDragging {
+                    guard abs(value.translation.width) > Self.dragThreshold else { return }
+                    isDragging = true
+                    headPos = CGFloat(selection)
+                    tailPos = CGFloat(selection)
+                    // Le bord avant rejoint le doigt en douceur (une seule fois), puis le suit.
+                    withAnimation(Self.slide) { headPos = index(at: value.location.x) }
+                    withAnimation(Self.gum) { tailPos = index(at: value.location.x) }
+                    withAnimation(Self.slide) { lifted = true }
+                    return
+                }
+                let raw = index(at: value.location.x)
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { headPos = raw }
                 withAnimation(Self.gum) { tailPos = raw }
-                if !lifted { withAnimation(.glass) { lifted = true } }
             }
-            .onEnded { _ in
-                let target = Int((headPos ?? CGFloat(selection)).rounded())
-                withAnimation(.glass) {
+            .onEnded { value in
+                let target: Int
+                if isDragging {
+                    target = Int((headPos ?? CGFloat(selection)).rounded())
+                } else {
+                    target = Int(index(at: value.location.x).rounded())
+                }
+                let wasDragging = isDragging
+                isDragging = false
+                withAnimation(Self.slide) {
                     selection = target
                     headPos = nil
                     lifted = false
                 }
-                // Le bord arrière finit sa course en mou: dernier étirement avant de se caler.
-                withAnimation(Self.gum) { tailPos = CGFloat(target) }
+                // Après un drag, le bord arrière finit sa course en mou; après un tap, il suit sans traîner.
+                withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = CGFloat(target) }
             }
     }
 }
