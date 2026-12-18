@@ -1,0 +1,222 @@
+import SwiftUI
+
+// ============================================================================
+// GlassCore — surface de verre qui choisit l'implémentation selon l'OS.
+//
+//   iOS 26+  → `.glassEffect` natif
+//   avant 26 → faux verre dessiné (flou + teinte + reflet + bord + ombre)
+//
+// Même logique que GlassBackgroundView de Telegram, en SwiftUI pur.
+// ============================================================================
+
+// MARK: - 1. Quelle implémentation ?
+
+extension EnvironmentValues {
+    /// Force le fallback même sur iOS 26+. Seul moyen de tester le chemin
+    /// "ancien iOS" sur un simulateur récent.
+    @Entry public var glassForceFallback: Bool = false
+}
+
+public enum GlassImpl: String, Sendable {
+    case native = "NATIVE · glassEffect"
+    case fallback = "FALLBACK · material dessiné"
+
+    public static func resolve(forceFallback: Bool = false) -> GlassImpl {
+        if #available(iOS 26.0, *), !forceFallback { return .native }
+        return .fallback
+    }
+
+    /// Seul `GlassEffectContainer` sait fusionner des formes proches.
+    public var mergesShapes: Bool { self == .native }
+}
+
+// MARK: - 2. Teinte
+
+/// Les modes de teinte du verre. `custom` accepte n'importe quelle couleur.
+public enum GlassTint: Hashable {
+    case panel          // voile blanc quasi invisible (barres, panneaux)
+    case untinted       // aucune teinte
+    case clear          // sombre: voile noir 28% pour garder le contraste
+    case custom(Color)
+
+    public func color(isDark: Bool) -> Color? {
+        switch self {
+        case .panel:         return Color.white.opacity(isDark ? 0.025 : 0.1)
+        case .untinted:      return nil
+        case .clear:         return isDark ? Color.black.opacity(0.28) : nil
+        case .custom(let c): return c
+        }
+    }
+}
+
+// MARK: - 3. Ressort
+
+public enum GlassSpring {
+    /// Avant iOS 26: très amorti (mass 3 / stiffness 1000 / damping 500).
+    public static let legacy = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+    /// iOS 26+: plus vif, léger rebond (mass 1 / stiffness 555 / damping 47).
+    public static let ios26 = Animation.interpolatingSpring(mass: 1, stiffness: 555.027, damping: 47.118)
+}
+
+extension Animation {
+    /// Le ressort "glass" correct pour l'OS courant.
+    public static var glass: Animation {
+        if #available(iOS 26.0, *) { return GlassSpring.ios26 }
+        return GlassSpring.legacy
+    }
+}
+
+// MARK: - 4. La surface de verre
+
+struct GlassSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let tint: GlassTint
+    let interactive: Bool
+    let clearVariant: Bool
+
+    @Environment(\.glassForceFallback) private var forceFallback
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let isDark = scheme == .dark
+        if #available(iOS 26.0, *), !forceFallback {
+            // `regular` = givré, lisible. `clear` = presque transparent, plus de réfraction.
+            let base: Glass = clearVariant ? .clear : .regular
+            content.glassEffect(
+                base.tint(tint.color(isDark: isDark)).interactive(interactive),
+                in: shape
+            )
+        } else {
+            content.modifier(FallbackGlass(shape: shape, tint: tint, interactive: interactive, isDark: isDark))
+        }
+    }
+}
+
+extension View {
+    /// Dessine `shape` en verre derrière la vue.
+    /// - Parameters:
+    ///   - tint: teinte du verre.
+    ///   - interactive: effet de press (flex natif, scale en fallback).
+    ///   - clear: variante `clear` du natif (plus transparente).
+    public func glassSurface<S: InsettableShape>(
+        _ shape: S,
+        tint: GlassTint = .panel,
+        interactive: Bool = false,
+        clear: Bool = false
+    ) -> some View {
+        modifier(GlassSurface(shape: shape, tint: tint, interactive: interactive, clearVariant: clear))
+    }
+}
+
+// MARK: - 5. Le fallback dessiné
+
+/// Mêmes couches que le verre classique, sans API privée:
+/// flou du fond → teinte → reflet → bord lumineux → ombre.
+/// Pas de réfraction: elle n'existe pas en SwiftUI public.
+struct FallbackGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let tint: GlassTint
+    let interactive: Bool
+    let isDark: Bool
+
+    @GestureState private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let c = tint.color(isDark: isDark) { shape.fill(c) }
+                    shape.fill(LinearGradient(
+                        colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0.0)],
+                        startPoint: .top, endPoint: .bottom))
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(isDark ? 0.40 : 0.80),
+                                     .white.opacity(0.05),
+                                     .white.opacity(isDark ? 0.18 : 0.40)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
+            }
+            .scaleEffect(interactive && pressed ? 1.06 : 1)
+            .animation(.glass, value: pressed)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true },
+                including: interactive ? .all : .subviews)
+    }
+}
+
+// MARK: - 6. Groupe / fusion de formes
+
+/// Natif → `GlassEffectContainer`: deux formes plus proches que `spacing` fusionnent
+/// en une goutte. Fallback → passe-plat, les formes restent séparées.
+public struct GlassGroup<Content: View>: View {
+    public var spacing: CGFloat
+    private let content: Content
+    @Environment(\.glassForceFallback) private var forceFallback
+
+    public init(spacing: CGFloat = 20, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    public var body: some View {
+        if #available(iOS 26.0, *), !forceFallback {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Previews
+
+private struct PreviewBackdrop: View {
+    var body: some View {
+        LinearGradient(colors: [.pink, .orange, .teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                VStack(spacing: 0) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        Text("GLASS KIT GLASS KIT").font(.system(size: 34, weight: .black)).opacity(0.25)
+                    }
+                }
+            }
+            .ignoresSafeArea()
+    }
+}
+
+#Preview("GlassSurface · natif") {
+    ZStack {
+        PreviewBackdrop()
+        VStack(spacing: 24) {
+            Text("Panel").padding(24).glassSurface(Capsule())
+            Text("Clear").padding(24).glassSurface(Capsule(), tint: .untinted, clear: true)
+            Text("Custom").padding(24).glassSurface(Capsule(), tint: .custom(.blue.opacity(0.3)), interactive: true)
+        }
+    }
+}
+
+#Preview("GlassSurface · fallback") {
+    ZStack {
+        PreviewBackdrop()
+        VStack(spacing: 24) {
+            Text("Panel").padding(24).glassSurface(Capsule())
+            Text("Custom").padding(24).glassSurface(Capsule(), tint: .custom(.blue.opacity(0.3)), interactive: true)
+        }
+    }
+    .environment(\.glassForceFallback, true)
+}
+
+#Preview("GlassGroup · fusion") {
+    ZStack {
+        PreviewBackdrop()
+        GlassGroup(spacing: 40) {
+            HStack(spacing: 10) {
+                Color.clear.frame(width: 90, height: 90).glassSurface(Circle(), tint: .untinted, clear: true)
+                Color.clear.frame(width: 170, height: 90).glassSurface(Capsule(), tint: .untinted, clear: true)
+            }
+        }
+    }
+}

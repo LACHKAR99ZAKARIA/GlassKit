@@ -1,0 +1,263 @@
+import SwiftUI
+
+// ============================================================================
+// GlassTabBar — la logique de TabBarComponent + LiquidLens + TabSelectionRecognizer.
+//
+//  • Une capsule de glass (la barre) avec les onglets comme contenu.
+//  • Une lentille de glass `clear` par-dessus: PAS de copie des icônes, le verre natif
+//    réfracte les vrais libellés qui sont dessous.
+//  • Effet "chewing-gum": la lentille a deux bords. Le bord AVANT suit le doigt tout
+//    de suite, le bord ARRIÈRE le rattrape avec un ressort mou. Entre les deux, la
+//    lentille s'étire (et s'aplatit un peu); à l'arrêt elle reprend sa forme.
+//  • Un seul geste pour tap ET drag (TabSelectionRecognizer).
+// ============================================================================
+
+public struct GlassTabItem: Identifiable {
+    public let id: Int
+    public let title: String
+    public let symbol: String          // nom SF Symbol
+
+    public init(id: Int, title: String, symbol: String) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var glassTabBarSelectedColor: Color? = nil
+    @Entry var glassTabBarUnselectedColor: Color? = nil
+}
+
+extension View {
+    /// Couleurs des onglets, comme la configuration d'une `UITabBar` native.
+    ///
+    /// - `selected`: couleur des onglets recouverts par la bulle. Par défaut: `.tint`
+    ///   (donc `.tint(.orange)` sur la barre ou un parent fonctionne comme sur un `TabView`).
+    /// - `unselected`: couleur des autres onglets. Par défaut: `.primary` à 65 %.
+    ///
+    /// Passer `nil` laisse le défaut.
+    public func glassTabBarColors(selected: Color? = nil, unselected: Color? = nil) -> some View {
+        environment(\.glassTabBarSelectedColor, selected)
+            .environment(\.glassTabBarUnselectedColor, unselected)
+    }
+}
+
+public struct GlassTabBar: View {
+    let items: [GlassTabItem]
+    @Binding var selection: Int
+    var compact: Bool                   // variante réduite: icônes seules
+
+    @Environment(\.glassTabBarSelectedColor) private var selectedColor
+    @Environment(\.glassTabBarUnselectedColor) private var unselectedColor
+
+    public init(items: [GlassTabItem], selection: Binding<Int>, compact: Bool = false) {
+        self.items = items
+        self._selection = selection
+        self.compact = compact
+    }
+
+    /// Bord "avant" (suit le doigt) et bord "arrière" (traîne), en indices d'onglet
+    /// continus (0...n-1). nil = au repos sur `selection`.
+    @State private var headPos: CGFloat?
+    @State private var tailPos: CGFloat?
+    /// La lentille est "soulevée" pendant l'appui.
+    @State private var lifted = false
+
+    private let inset: CGFloat = 4
+
+    /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme.
+    private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 110, damping: 11)
+
+    public var body: some View {
+        GeometryReader { geo in
+            let itemWidth = (geo.size.width - inset * 2) / CGFloat(items.count)
+            let head = headPos ?? CGFloat(selection)
+            let tail = tailPos ?? CGFloat(selection)
+            let lifted = self.lifted
+
+            // Géométrie de la gomme: la lentille couvre de min(head, tail) à max(...) + 1 onglet.
+            let lo = min(head, tail)
+            let stretch = abs(head - tail)                       // en largeurs d'onglet
+            let growX: CGFloat = lifted ? 12 : 0
+            let growY: CGFloat = lifted ? 22 : 0
+            // Volume constant: plus elle s'étire, plus elle s'aplatit.
+            let squash = min(stretch, 1.5) * 10
+            let lensWidth = itemWidth * (1 + stretch) + growX
+            let lensHeight = max(geo.size.height * 0.6, geo.size.height - inset * 2 + growY - squash)
+            let lensX = inset + lo * itemWidth - growX / 2
+            let lensY = (geo.size.height - lensHeight) / 2
+
+            ZStack(alignment: .topLeading) {
+                // 1. La barre, avec ses onglets pour contenu.
+                // Les libellés de la barre sont ATTÉNUÉS là où passe la bulle: assez pour que le
+                // verre ne déforme pas jusqu'à rendre l'icône de bord illisible, pas assez pour
+                // qu'il n'ait plus rien à réfracter (la bulle perdrait son effet verre).
+                HStack(spacing: 0) {
+                    ForEach(items) { item in
+                        tabLabel(item, selected: false)
+                            .frame(width: itemWidth)
+                    }
+                }
+                .padding(.horizontal, inset)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .mask {
+                    Rectangle()
+                        .overlay(alignment: .topLeading) {
+                            // 65 % seulement: il faut que le verre ait encore quelque chose à
+                            // réfracter, sinon la bulle devient un aplat pâle sans effet.
+                            Capsule()
+                                .fill(lifted ? RadialGradient(colors: [.black.opacity(0.1), .black], center: .center, startRadius: .infinity, endRadius: .infinity) : RadialGradient(colors: [.black], center: .center, startRadius: .infinity, endRadius: .infinity))
+                                .frame(width: lensWidth, height: lensHeight)
+                                .offset(x: lensX, y: lensY)
+                                .blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                }
+                .glassSurface(Capsule(), tint: .untinted)
+
+                // 2. La bulle: glass `clear` indépendant (hors de tout GlassEffectContainer,
+                // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
+                // recouvre, en accent, à la même taille, nets: c'est ça qui rend lisible
+                // l'icône même à moitié couverte, au bord. Taille = frame (pas de scaleEffect).
+                ZStack(alignment: .leading) {
+                    ForEach(items) { item in
+                        tabLabel(item, selected: true)
+                            .frame(width: itemWidth)
+                            // coordonnées de la bulle = coordonnées de la barre - son origine
+                            .offset(x: (CGFloat(item.id) - lo) * itemWidth + growX / 2)
+                    }
+                }
+                .frame(width: lensWidth, height: lensHeight, alignment: .leading)
+                .clipShape(Capsule())
+                .glassSurface(Capsule(), tint: .untinted, clear: true)
+                .offset(x: lensX, y: lensY)
+                .allowsHitTesting(false)
+            }
+            .contentShape(Capsule())
+            .gesture(dragGesture(itemWidth: itemWidth))
+        }
+        .frame(height: compact ? 52 : 64)
+        .onChange(of: selection) { _, new in
+            // Changement venu de l'extérieur: le bord arrière rattrape en mou.
+            withAnimation(Self.gum) { tailPos = CGFloat(new) }
+        }
+    }
+
+    private func tabLabel(_ item: GlassTabItem, selected: Bool) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: item.symbol)
+                .font(.system(size: compact ? 20 : 22, weight: .medium))
+            if !compact {
+                Text(item.title).font(.system(size: 10, weight: .medium))
+            }
+        }
+        .foregroundStyle(selected ? selectedStyle : unselectedStyle)
+    }
+
+    /// Par défaut le style `.tint` suit `.tint(_:)` comme un TabView natif.
+    private var selectedStyle: AnyShapeStyle {
+        selectedColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.tint)
+    }
+
+    private var unselectedStyle: AnyShapeStyle {
+        AnyShapeStyle(unselectedColor ?? Color.primary.opacity(0.65))
+    }
+
+    /// Équivalent de TabSelectionRecognizer: un seul geste pour tap ET drag.
+    private func dragGesture(itemWidth: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let raw = min(max((value.location.x - inset) / itemWidth - 0.5, 0), CGFloat(items.count - 1))
+                if tailPos == nil { tailPos = CGFloat(selection) }
+                // Avant: colle au doigt, sans animation. Arrière: ressort mou.
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) { headPos = raw }
+                withAnimation(Self.gum) { tailPos = raw }
+                if !lifted { withAnimation(.glass) { lifted = true } }
+            }
+            .onEnded { _ in
+                let target = Int((headPos ?? CGFloat(selection)).rounded())
+                withAnimation(.glass) {
+                    selection = target
+                    headPos = nil
+                    lifted = false
+                }
+                // Le bord arrière finit sa course en mou: dernier étirement avant de se caler.
+                withAnimation(Self.gum) { tailPos = CGFloat(target) }
+            }
+    }
+}
+
+private let previewItems = [
+    GlassTabItem(id: 0, title: "Chats", symbol: "bubble.left.and.bubble.right.fill"),
+    GlassTabItem(id: 1, title: "Contacts", symbol: "person.2.fill"),
+    GlassTabItem(id: 2, title: "Calls", symbol: "phone.fill"),
+    GlassTabItem(id: 3, title: "Settings", symbol: "gearshape.fill"),
+]
+
+private struct PreviewBackdrop: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                ForEach(0..<14, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(Color(hue: Double(i) * 0.09, saturation: 0.75, brightness: 0.9))
+                        .frame(height: 96)
+                }
+            }
+            .padding(16)
+        }
+    }
+}
+
+#Preview("GlassTabBar · tint par défaut") {
+    struct Demo: View {
+        @State var selection = 0
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection).padding(20)
+            }
+        }
+    }
+    return Demo()
+}
+
+#Preview("GlassTabBar · .tint(.orange)") {
+    struct Demo: View {
+        @State var selection = 1
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection).padding(20)
+            }
+            .tint(.orange)
+        }
+    }
+    return Demo()
+}
+
+#Preview("GlassTabBar · couleurs explicites") {
+    struct Demo: View {
+        @State var selection = 2
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection)
+                    .glassTabBarColors(selected: .white, unselected: .black.opacity(0.5))
+                    .padding(20)
+            }
+        }
+    }
+    return Demo()
+}
+
+#Preview("GlassTabBar · fallback · sombre · compacte") {
+    ZStack(alignment: .bottom) {
+        PreviewBackdrop()
+        GlassTabBar(items: previewItems, selection: .constant(1), compact: true).padding(20)
+    }
+    .environment(\.glassForceFallback, true)
+    .preferredColorScheme(.dark)
+}
