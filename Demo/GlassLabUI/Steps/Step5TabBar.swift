@@ -13,7 +13,13 @@ struct Step5TabBar: View {
     private let items = [
         GlassTabItem(id: 0, title: "Chats", symbol: "bubble.left.and.bubble.right.fill"),
         GlassTabItem(id: 1, title: "Contacts", symbol: "person.2.fill"),
-        GlassTabItem(id: 2, title: "Calls", symbol: "phone.fill"),
+        GlassTabItem(id: 2, title: "Calls", icon: .custom {
+            // Icône personnalisée: une vue SwiftUI, qui prend la couleur de l'onglet.
+            ZStack {
+                Circle().strokeBorder(lineWidth: 2.5)
+                Image(systemName: "phone.fill").font(.system(size: 10))
+            }
+        }),
         GlassTabItem(id: 3, title: "Settings", symbol: "gearshape.fill"),
     ]
 

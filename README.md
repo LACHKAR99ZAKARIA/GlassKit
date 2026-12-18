@@ -9,7 +9,7 @@ Surface de verre et tab bar "liquid glass" en SwiftUI pur, avec un repli dessin�
 ## Installation (Swift Package Manager)
 
 ```swift
-.package(url: "https://github.com/LACHKAR99ZAKARIA/GlassKit.git", from: "1.0.0")
+.package(url: "https://github.com/LACHKAR99ZAKARIA/GlassKit.git", from: "1.0.1")
 ```
 
 Puis `import GlassKit`.
@@ -36,6 +36,23 @@ GlassTabBar(items: items, selection: $selection)
     .glassTabBarColors(selected: .pink, unselected: .gray)      // ou couleurs explicites
 ```
 
+### Icônes des onglets
+
+Chaque onglet accepte un SF Symbol, une image d'assets, une `Image` ou n'importe quelle vue. L'icône prend la couleur de l'onglet (sélectionné ou non), comme un SF Symbol.
+
+```swift
+let items = [
+    GlassTabItem(id: 0, title: "Chats", symbol: "bubble.left.fill"),                  // SF Symbol
+    GlassTabItem(id: 1, title: "Logo", assetName: "logo", bundle: nil),               // catalogue d'assets
+    GlassTabItem(id: 2, title: "Photo", icon: .image(Image("photo"))),                // Image SwiftUI
+    GlassTabItem(id: 3, title: "Forme", icon: .custom {                               // vue dessinée
+        Circle().strokeBorder(lineWidth: 2.5)
+    }),
+]
+```
+
+Les images sont rendues en mode `template` (une seule couleur) dans une zone de 24 × 24 pt (22 en mode compact).
+
 ### Couleurs de la tab bar
 
 | Besoin | API |
@@ -59,6 +76,7 @@ view.environment(\.glassForceFallback, true)
 | `GlassTint` | `.panel`, `.untinted`, `.clear`, `.custom(Color)` |
 | `Animation.glass` | ressort adapté à l'OS (`GlassSpring.legacy` / `.ios26`) |
 | `GlassTabBar` | barre avec une lentille en "chewing-gum" qui suit le doigt |
+| `GlassTabItem`, `GlassTabIcon` | onglet; icône = `.symbol`, `.asset`, `.image` ou `.custom { ... }` |
 | `GlassImpl` | quelle implémentation est active (`resolve`, `mergesShapes`) |
 
 ## Limites

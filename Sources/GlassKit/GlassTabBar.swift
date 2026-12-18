@@ -12,15 +12,48 @@ import SwiftUI
 //  • Un seul geste pour tap ET drag (TabSelectionRecognizer).
 // ============================================================================
 
+/// Icône d'un onglet. Elle prend la couleur de l'onglet (sélectionné / non sélectionné)
+/// comme un SF Symbol: les images sont rendues en `template`.
+public enum GlassTabIcon {
+    /// Un SF Symbol.
+    case symbol(String)
+    /// Une image d'un catalogue d'assets (`bundle: nil` = bundle principal).
+    case asset(String, bundle: Bundle? = nil)
+    /// Une `Image` SwiftUI déjà construite.
+    case image(Image)
+    /// N'importe quelle vue (forme dessinée, Canvas...). Elle hérite de la couleur de l'onglet
+    /// via `foregroundStyle` et occupe une zone de 24 × 24 pt.
+    case view(AnyView)
+
+    /// Icône dessinée en SwiftUI.
+    /// ```swift
+    /// .custom { Circle().strokeBorder(lineWidth: 2.5) }
+    /// ```
+    public static func custom<V: View>(@ViewBuilder _ content: () -> V) -> GlassTabIcon {
+        .view(AnyView(content()))
+    }
+}
+
 public struct GlassTabItem: Identifiable {
     public let id: Int
     public let title: String
-    public let symbol: String          // nom SF Symbol
+    public let icon: GlassTabIcon
 
-    public init(id: Int, title: String, symbol: String) {
+    /// Onglet avec une icône quelconque (`.symbol`, `.asset`, `.image`, `.custom`).
+    public init(id: Int, title: String, icon: GlassTabIcon) {
         self.id = id
         self.title = title
-        self.symbol = symbol
+        self.icon = icon
+    }
+
+    /// Raccourci: un SF Symbol.
+    public init(id: Int, title: String, symbol: String) {
+        self.init(id: id, title: title, icon: .symbol(symbol))
+    }
+
+    /// Raccourci: une image d'un catalogue d'assets.
+    public init(id: Int, title: String, assetName: String, bundle: Bundle? = nil) {
+        self.init(id: id, title: title, icon: .asset(assetName, bundle: bundle))
     }
 }
 
@@ -144,10 +177,31 @@ public struct GlassTabBar: View {
         }
     }
 
+    @ViewBuilder
+    private func iconView(_ icon: GlassTabIcon) -> some View {
+        let side: CGFloat = compact ? 22 : 24
+        switch icon {
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: compact ? 20 : 22, weight: .medium))
+        case .asset(let name, let bundle):
+            Image(name, bundle: bundle)
+                .renderingMode(.template)
+                .resizable().scaledToFit()
+                .frame(width: side, height: side)
+        case .image(let image):
+            image
+                .renderingMode(.template)
+                .resizable().scaledToFit()
+                .frame(width: side, height: side)
+        case .view(let view):
+            view.frame(width: side, height: side)
+        }
+    }
+
     private func tabLabel(_ item: GlassTabItem, selected: Bool) -> some View {
         VStack(spacing: 2) {
-            Image(systemName: item.symbol)
-                .font(.system(size: compact ? 20 : 22, weight: .medium))
+            iconView(item.icon)
             if !compact {
                 Text(item.title).font(.system(size: 10, weight: .medium))
             }
@@ -194,6 +248,18 @@ private let previewItems = [
     GlassTabItem(id: 1, title: "Contacts", symbol: "person.2.fill"),
     GlassTabItem(id: 2, title: "Calls", symbol: "phone.fill"),
     GlassTabItem(id: 3, title: "Settings", symbol: "gearshape.fill"),
+]
+
+private let customIconItems = [
+    GlassTabItem(id: 0, title: "Image", icon: .image(Image(systemName: "star.fill"))),
+    GlassTabItem(id: 1, title: "Forme", icon: .custom { RoundedRectangle(cornerRadius: 6).strokeBorder(lineWidth: 2.5) }),
+    GlassTabItem(id: 2, title: "Mixte", icon: .custom {
+        ZStack {
+            Circle().strokeBorder(lineWidth: 2.5)
+            Image(systemName: "phone.fill").font(.system(size: 10))
+        }
+    }),
+    GlassTabItem(id: 3, title: "Symbole", symbol: "gearshape.fill"),
 ]
 
 private struct PreviewBackdrop: View {
@@ -260,4 +326,17 @@ private struct PreviewBackdrop: View {
     }
     .environment(\.glassForceFallback, true)
     .preferredColorScheme(.dark)
+}
+
+#Preview("GlassTabBar · icônes personnalisées") {
+    struct Demo: View {
+        @State var selection = 1
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: customIconItems, selection: $selection).padding(20)
+            }
+        }
+    }
+    return Demo()
 }
