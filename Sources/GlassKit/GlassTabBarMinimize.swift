@@ -4,8 +4,9 @@ import SwiftUI
 @Observable
 final class GlassTabBarMinimizer {
     var isMinimized = false
-    /// Un contenu a demandé le repli: le `TabView` natif active alors le sien.
-    var isEnabled = false
+    /// Les onglets dont un contenu demande le repli (`glassTabID`): le `TabView` natif
+    /// n'active le sien que sur eux.
+    var enabledTabs: Set<Int?> = []
 }
 
 private struct GlassTabBarMinimizerKey: EnvironmentKey {
@@ -15,6 +16,9 @@ private struct GlassTabBarMinimizerKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// L'onglet qui contient la vue, dans un `GlassTabView`.
+    @Entry var glassTabID: Int? = nil
+
     var glassTabBarMinimizer: GlassTabBarMinimizer {
         get { self[GlassTabBarMinimizerKey.self] }
         set { self[GlassTabBarMinimizerKey.self] = newValue }
@@ -33,15 +37,24 @@ public extension View {
 private struct MinimizeOnScroll: ViewModifier {
     let enabled: Bool
     @Environment(\.glassTabBarMinimizer) private var minimizer
+    @Environment(\.glassTabID) private var tab
 
     func body(content: Content) -> some View {
         tracked(content)
-            .onAppear { minimizer.isEnabled = enabled }
+            .onAppear { register(enabled) }
             .onChange(of: enabled) { _, new in
-                minimizer.isEnabled = new
+                register(new)
                 if !new { minimizer.isMinimized = false }
             }
             .onDisappear { minimizer.isMinimized = false }
+    }
+
+    private func register(_ enabled: Bool) {
+        if enabled {
+            minimizer.enabledTabs.insert(tab)
+        } else {
+            minimizer.enabledTabs.remove(tab)
+        }
     }
 
     @ViewBuilder

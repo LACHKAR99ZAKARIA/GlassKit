@@ -72,10 +72,10 @@ public struct GlassTabView<Content: View>: View {
             ZStack(alignment: isPad ? .top : .bottom) {
                 // Hauteur réservée = barre + ses marges verticales.
                 let reserved: CGFloat = (isPad ? 48 : compact ? 52 : 64) + 16
-                SafeAreaHost(insets: UIEdgeInsets(top: isPad ? reserved : 0, left: 0,
+                TabHost(ids: items.map(\.id), selection: selection, insets: UIEdgeInsets(top: isPad ? reserved : 0, left: 0,
                                                   bottom: isPad ? 0 : reserved, right: 0),
-                             content: content(selection),
-                             navigation: navigation)
+                        content: content,
+                        navigation: navigation)
                     .ignoresSafeArea()
                 GlassTabBar(items: items, selection: $selection, compact: compact)
                     .onGlassTabReselect { id in
@@ -89,30 +89,60 @@ public struct GlassTabView<Content: View>: View {
     }
 }
 
-/// Héberge le contenu dans un contrôleur UIKit pour lui ajouter des marges de sécurité.
-/// Un `safeAreaInset` SwiftUI posé à l'extérieur n'atteint pas les pages d'une `NavigationStack`;
-/// `additionalSafeAreaInsets` si, donc les `safeAreaInset` / `safeAreaBar` du contenu
-/// s'empilent au-dessus de la barre, comme avec un `TabView`.
-private struct SafeAreaHost<Content: View>: UIViewControllerRepresentable {
+/// Un contrôleur UIKit par onglet, créé à la première visite puis conservé: chaque onglet garde
+/// son défilement, sa navigation et ses `@State`, comme dans un `TabView`.
+///
+/// Passer par UIKit permet aussi d'ajouter des marges de sécurité: un `safeAreaInset` SwiftUI
+/// posé à l'extérieur n'atteint pas les pages d'une `NavigationStack`, `additionalSafeAreaInsets`
+/// si, donc les `safeAreaInset` / `safeAreaBar` du contenu s'empilent au-dessus de la barre.
+private struct TabHost<Content: View>: UIViewControllerRepresentable {
+    let ids: [Int]
+    let selection: Int
     let insets: UIEdgeInsets
-    let content: Content
+    let content: (Int) -> Content
     let navigation: NavigationReset
 
-    private func root(_ environment: EnvironmentValues) -> AnyView {
-        AnyView(content.environment(\.self, environment))
-    }
+    func makeUIViewController(context: Context) -> TabContainer { TabContainer() }
 
-    func makeUIViewController(context: Context) -> UIHostingController<AnyView> {
-        let host = UIHostingController(rootView: root(context.environment))
-        host.view.backgroundColor = .clear
-        host.additionalSafeAreaInsets = insets
-        navigation.host = host
-        return host
+    func updateUIViewController(_ container: TabContainer, context: Context) {
+        let environment = context.environment
+        container.show(selection, among: ids, insets: insets) { id in
+            var values = environment
+            values.glassTabID = id
+            return AnyView(content(id).environment(\.self, values))
+        }
+        navigation.host = container.hosts[selection]
     }
+}
 
-    func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) {
-        host.rootView = root(context.environment)
-        if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
+private final class TabContainer: UIViewController {
+    private(set) var hosts: [Int: UIHostingController<AnyView>] = [:]
+
+    func show(_ selection: Int, among ids: [Int], insets: UIEdgeInsets, root: (Int) -> AnyView) {
+        for (id, host) in hosts where !ids.contains(id) {
+            host.view.removeFromSuperview()
+            host.removeFromParent()
+            hosts[id] = nil
+        }
+        if hosts[selection] == nil {
+            let host = UIHostingController(rootView: root(selection))
+            host.view.backgroundColor = .clear
+            addChild(host)
+            host.didMove(toParent: self)
+            hosts[selection] = host
+        }
+        for (id, host) in hosts {
+            host.rootView = root(id)
+            if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
+            // Retirer la vue (et non la cacher) déclenche `onDisappear` / `onAppear`.
+            if id != selection {
+                host.view.removeFromSuperview()
+            } else if host.view.superview == nil {
+                host.view.frame = view.bounds
+                host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                view.addSubview(host.view)
+            }
+        }
     }
 }
 
@@ -141,13 +171,13 @@ private struct NativeTabs<Content: View>: View {
         TabView(selection: $selection) {
             ForEach(items) { item in
                 Tab(value: item.id, role: systemRole(item.role)) {
-                    content(item.id)
+                    content(item.id).environment(\.glassTabID, item.id)
                 } label: {
                     Label { Text(item.title) } icon: { nativeIcon(item.icon) }
                 }
             }
         }
-        .tabBarMinimizeBehavior(minimizer.isEnabled ? .onScrollDown : .automatic)
+        .tabBarMinimizeBehavior(minimizer.enabledTabs.contains(selection) ? .onScrollDown : .never)
     }
 
     /// iOS 27 garde `.search` dans la capsule: c'est `.prominent` qui l'en détache,
