@@ -131,17 +131,18 @@ private final class TabContainer: UIViewController {
             host.didMove(toParent: self)
             hosts[selection] = host
         }
-        for (id, host) in hosts {
-            host.rootView = root(id)
-            if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
-            // Retirer la vue (et non la cacher) déclenche `onDisappear` / `onAppear`.
-            if id != selection {
-                host.view.removeFromSuperview()
-            } else if host.view.superview == nil {
-                host.view.frame = view.bounds
-                host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                view.addSubview(host.view)
-            }
+        // Retirer la vue (et non la cacher) déclenche `onDisappear` / `onAppear`.
+        for (id, host) in hosts where id != selection {
+            host.view.removeFromSuperview()
+        }
+        // Seul l'onglet visible est reconstruit: les autres le seront à leur retour.
+        guard let host = hosts[selection] else { return }
+        host.rootView = root(selection)
+        if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
+        if host.view.superview == nil {
+            host.view.frame = view.bounds
+            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(host.view)
         }
     }
 }
