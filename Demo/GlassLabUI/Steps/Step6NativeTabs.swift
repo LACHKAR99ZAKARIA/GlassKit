@@ -45,6 +45,7 @@ private struct DemoApp: View {
             }
         }),
         GlassTabItem(id: 3, title: "Settings", symbol: "gearshape.fill"),
+        GlassTabItem(id: 4, title: "Search", symbol: "magnifyingglass", role: .search),
     ]
 
     var body: some View {
@@ -76,6 +77,7 @@ private struct DemoApp: View {
                         .frame(maxWidth: .infinity).background(.yellow)
                 }
                 .navigationTitle(items[id].title)
+                .modifier(SearchField(active: items[id].role == .search))
                 .toolbar {
                     if id == 0 { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", action: close) } }
                 }
@@ -87,4 +89,20 @@ private struct DemoApp: View {
 
 #Preview("Step6NativeTabs") {
     NavigationStack { Step6NativeTabs() }
+}
+
+/// Le champ de recherche, seulement sur l'onglet de rôle `.search`.
+private struct SearchField: ViewModifier {
+    let active: Bool
+    @State private var query = ""
+
+    func body(content: Content) -> some View {
+        if active {
+            content.searchable(text: $query,
+                               placement: .navigationBarDrawer(displayMode: .always),
+                               prompt: "Rechercher")
+        } else {
+            content
+        }
+    }
 }

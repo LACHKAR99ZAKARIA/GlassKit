@@ -34,16 +34,24 @@ public enum GlassTabIcon {
     }
 }
 
+/// Rôle particulier d'un onglet, comme `TabRole`.
+public enum GlassTabRole: Sendable {
+    /// Recherche: affichée dans sa propre bulle, à droite de la barre.
+    case search
+}
+
 public struct GlassTabItem: Identifiable {
     public let id: Int
     public let title: String
     public let icon: GlassTabIcon
+    public let role: GlassTabRole?
 
     /// Onglet avec une icône quelconque (`.symbol`, `.asset`, `.image`, `.custom`).
-    public init(id: Int, title: String, icon: GlassTabIcon) {
+    public init(id: Int, title: String, icon: GlassTabIcon, role: GlassTabRole? = nil) {
         self.id = id
         self.title = title
         self.icon = icon
+        self.role = role
     }
 
     /// Nom du SF Symbol (compatibilité 1.0.0). Chaîne vide si l'icône n'est pas un `.symbol`.
@@ -53,13 +61,14 @@ public struct GlassTabItem: Identifiable {
     }
 
     /// Raccourci: un SF Symbol.
-    public init(id: Int, title: String, symbol: String) {
-        self.init(id: id, title: title, icon: .symbol(symbol))
+    public init(id: Int, title: String, symbol: String, role: GlassTabRole? = nil) {
+        self.init(id: id, title: title, icon: .symbol(symbol), role: role)
     }
 
     /// Raccourci: une image d'un catalogue d'assets.
-    public init(id: Int, title: String, assetName: String, bundle: Bundle? = nil) {
-        self.init(id: id, title: title, icon: .asset(assetName, bundle: bundle))
+    public init(id: Int, title: String, assetName: String, bundle: Bundle? = nil,
+                role: GlassTabRole? = nil) {
+        self.init(id: id, title: title, icon: .asset(assetName, bundle: bundle), role: role)
     }
 }
 
@@ -123,6 +132,13 @@ public struct GlassTabBar: View {
 
     private let inset: CGFloat = 4
 
+    /// Les onglets de la capsule; celui de recherche est à part.
+    private var barItems: [GlassTabItem] { items.filter { $0.role != .search } }
+    private var searchItem: GlassTabItem? { items.first { $0.role == .search } }
+    /// Position de la sélection dans la capsule; nil quand c'est la recherche.
+    private var selectedIndex: Int? { barItems.firstIndex { $0.id == selection } }
+    private var restPosition: CGFloat { CGFloat(selectedIndex ?? 0) }
+
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
     /// Disposition iPad, comme la barre système: ajustée aux onglets, titres seuls.
@@ -131,7 +147,7 @@ public struct GlassTabBar: View {
     private var barHeight: CGFloat { isPadLayout ? 48 : compact ? 52 : 64 }
     /// Largeur max: illimitée sur iPhone, 120 pt par onglet sur iPad.
     private var maxBarWidth: CGFloat {
-        isPadLayout ? CGFloat(items.count) * 120 + inset * 2 : .infinity
+        isPadLayout ? CGFloat(barItems.count) * 120 + inset * 2 : .infinity
     }
 
     /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme (drag seulement).
@@ -148,9 +164,34 @@ public struct GlassTabBar: View {
     @Environment(\.glassTabBarMinimizer) private var minimizer
 
     /// Repliée en bulle (`glassTabBarMinimizeOnScroll`); jamais sur iPad.
-    private var isMinimized: Bool { minimizer.isMinimized && !isPadLayout }
+    private var isMinimized: Bool { minimizer.isMinimized && !isPadLayout && selectedIndex != nil }
 
     public var body: some View {
+        HStack(spacing: 8) {
+            mainBar
+            if let searchItem { searchButton(searchItem) }
+        }
+        .animation(Self.slide, value: isMinimized)
+        .onChange(of: selection) { minimizer.isMinimized = false }
+    }
+
+    private func searchButton(_ item: GlassTabItem) -> some View {
+        let side: CGFloat = isPadLayout ? 48 : compact ? 52 : 62
+        return Button {
+            selection = item.id
+        } label: {
+            iconView(item.icon)
+                .foregroundStyle(selection == item.id ? selectedStyle : unselectedStyle)
+                .frame(width: side, height: side)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassSurface(Circle(), tint: .untinted, interactive: true, clear: background == .clear)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selection == item.id ? .isSelected : [])
+    }
+
+    private var mainBar: some View {
         ZStack(alignment: .leading) {
             fullBar
                 .scaleEffect(isMinimized ? 0.2 : 1, anchor: .leading)
@@ -161,8 +202,6 @@ public struct GlassTabBar: View {
                 bubble(item).transition(.scale.combined(with: .opacity))
             }
         }
-        .animation(Self.slide, value: isMinimized)
-        .onChange(of: selection) { minimizer.isMinimized = false }
     }
 
     /// La barre repliée: l'onglet courant seul. Un tap la redéploie.
@@ -187,7 +226,7 @@ public struct GlassTabBar: View {
         if #available(iOS 26.0, *), style != .custom, !forceFallback {
             // La `UITabBar` dessine sa capsule 21 pt en retrait de chaque côté et garde un vide
             // dessous: on compense pour qu'elle occupe la même place que la barre GlassKit.
-            NativeTabBar(items: items, selection: $selection, compact: compact,
+            NativeTabBar(items: barItems, selection: $selection, compact: compact,
                          selectedColor: selectedColor, unselectedColor: unselectedColor)
                 .padding(.horizontal, -21)
                 .frame(height: 62, alignment: .top)
@@ -199,9 +238,11 @@ public struct GlassTabBar: View {
 
     private var glassKitBar: some View {
         GeometryReader { geo in
-            let itemWidth = (geo.size.width - inset * 2) / CGFloat(items.count)
-            let head = headPos ?? CGFloat(selection)
-            let tail = tailPos ?? CGFloat(selection)
+            let itemWidth = (geo.size.width - inset * 2) / CGFloat(barItems.count)
+            let head = headPos ?? restPosition
+            let tail = tailPos ?? restPosition
+            // Recherche sélectionnée: pas de lentille sur la capsule.
+            let showsLens = selectedIndex != nil || isDragging || self.lifted
             let lifted = self.lifted
 
             // Géométrie de la gomme: la lentille couvre de min(head, tail) à max(...) + 1 onglet.
@@ -222,7 +263,7 @@ public struct GlassTabBar: View {
                 // verre ne déforme pas jusqu'à rendre l'icône de bord illisible, pas assez pour
                 // qu'il n'ait plus rien à réfracter (la bulle perdrait son effet verre).
                 HStack(spacing: 0) {
-                    ForEach(items) { item in
+                    ForEach(barItems) { item in
                         tabLabel(item, selected: false)
                             .frame(width: itemWidth)
                     }
@@ -238,6 +279,7 @@ public struct GlassTabBar: View {
                                 .fill(lifted ? RadialGradient(colors: [.black.opacity(0.1), .black], center: .center, startRadius: .infinity, endRadius: .infinity) : RadialGradient(colors: [.black], center: .center, startRadius: .infinity, endRadius: .infinity))
                                 .frame(width: lensWidth, height: lensHeight)
                                 .offset(x: lensX, y: lensY)
+                                .opacity(showsLens ? 1 : 0)
                                 .blendMode(.destinationOut)
                         }
                         .compositingGroup()
@@ -249,17 +291,18 @@ public struct GlassTabBar: View {
                 // recouvre, en accent, à la même taille, nets: c'est ça qui rend lisible
                 // l'icône même à moitié couverte, au bord. Taille = frame (pas de scaleEffect).
                 ZStack(alignment: .leading) {
-                    ForEach(items) { item in
+                    ForEach(Array(barItems.enumerated()), id: \.element.id) { index, item in
                         tabLabel(item, selected: true)
                             .frame(width: itemWidth)
                             // coordonnées de la bulle = coordonnées de la barre - son origine
-                            .offset(x: (CGFloat(item.id) - lo) * itemWidth + growX / 2)
+                            .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
                     }
                 }
                 .frame(width: lensWidth, height: lensHeight, alignment: .leading)
                 .clipShape(Capsule())
                 .glassSurface(Capsule(), tint: .untinted, clear: true)
                 .offset(x: lensX, y: lensY)
+                .opacity(showsLens ? 1 : 0)
                 .allowsHitTesting(false)
             }
             .contentShape(Capsule())
@@ -270,8 +313,12 @@ public struct GlassTabBar: View {
         .onChange(of: selection) { _, new in
             // Changement venu de l'extérieur (ou d'un tap, déjà géré): glissement vif.
             // Si le geste a déjà placé le bord arrière sur la cible, on n'y touche pas.
-            guard tailPos != CGFloat(new) else { return }
-            withAnimation(Self.slide) { tailPos = CGFloat(new) }
+            guard let index = barItems.firstIndex(where: { $0.id == new }) else {
+                tailPos = nil
+                return
+            }
+            guard tailPos != CGFloat(index) else { return }
+            withAnimation(Self.slide) { tailPos = CGFloat(index) }
         }
     }
 
@@ -325,7 +372,7 @@ public struct GlassTabBar: View {
     /// - Drag: le bord avant colle au doigt, le bord arrière traîne (effet gomme).
     private func dragGesture(itemWidth: CGFloat) -> some Gesture {
         func index(at x: CGFloat) -> CGFloat {
-            min(max((x - inset) / itemWidth - 0.5, 0), CGFloat(items.count - 1))
+            min(max((x - inset) / itemWidth - 0.5, 0), CGFloat(barItems.count - 1))
         }
         return DragGesture(minimumDistance: 0)
             .onChanged { value in
@@ -335,8 +382,8 @@ public struct GlassTabBar: View {
                 if !isDragging {
                     guard abs(value.translation.width) > Self.dragThreshold else { return }
                     isDragging = true
-                    headPos = CGFloat(selection)
-                    tailPos = CGFloat(selection)
+                    headPos = selectedIndex.map { CGFloat($0) } ?? index(at: value.startLocation.x)
+                    tailPos = headPos
                     // Le bord avant rejoint le doigt en douceur (une seule fois), puis le suit.
                     withAnimation(Self.slide) { headPos = index(at: value.location.x) }
                     withAnimation(Self.gum) { tailPos = index(at: value.location.x) }
@@ -350,21 +397,21 @@ public struct GlassTabBar: View {
             .onEnded { value in
                 let target: Int
                 if isDragging {
-                    target = Int((headPos ?? CGFloat(selection)).rounded())
+                    target = Int((headPos ?? restPosition).rounded())
                 } else {
                     target = Int(index(at: value.location.x).rounded())
                 }
                 let wasDragging = isDragging
                 isDragging = false
                 withAnimation(Self.slide) {
-                    selection = target
+                    selection = barItems[target].id
                     headPos = nil
                     lifted = false
                 }
                 // Après un drag, le bord arrière finit sa course en mou; après un tap, il suit sans traîner.
                 // On relit `selection` au lieu de `target`: un binding peut refuser le changement
                 // (`.constant`, setter filtrant), et la lentille doit alors revenir sans rester étirée.
-                withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = CGFloat(selection) }
+                withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = selectedIndex.map { CGFloat($0) } }
             }
     }
 }

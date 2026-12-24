@@ -23,6 +23,7 @@ struct Step5TabBar: View {
             }
         }),
         GlassTabItem(id: 3, title: "Settings", symbol: "gearshape.fill"),
+        GlassTabItem(id: 4, title: "Search", symbol: "magnifyingglass", role: .search),
     ]
 
     var body: some View {

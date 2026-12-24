@@ -84,6 +84,14 @@ GlassTabBar(items: items, selection: $tab)
 
 `.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).
 
+### Onglet de recherche
+
+```swift
+GlassTabItem(id: 4, title: "Search", symbol: "magnifyingglass", role: .search)
+```
+
+Il s'affiche dans sa propre bulle à droite de la barre (en natif: `Tab(role: .search)` sur iOS 26, `.prominent` sur iOS 27 pour garder la bulle séparée). Mets `.searchable` sur le contenu de cet onglet, dans sa `NavigationStack`, avec `placement: .navigationBarDrawer(displayMode: .always)` pour que le champ soit toujours visible.
+
 ### Replier la barre au défilement
 
 ```swift

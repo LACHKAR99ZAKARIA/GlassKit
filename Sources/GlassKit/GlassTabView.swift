@@ -117,7 +117,7 @@ private struct NativeTabs<Content: View>: View {
     var body: some View {
         TabView(selection: $selection) {
             ForEach(items) { item in
-                Tab(value: item.id) {
+                Tab(value: item.id, role: systemRole(item.role)) {
                     content(item.id)
                 } label: {
                     Label { Text(item.title) } icon: { nativeIcon(item.icon) }
@@ -125,6 +125,16 @@ private struct NativeTabs<Content: View>: View {
             }
         }
         .tabBarMinimizeBehavior(minimizer.isEnabled ? .onScrollDown : .automatic)
+    }
+
+    /// iOS 27 garde `.search` dans la capsule: c'est `.prominent` qui l'en détache,
+    /// comme la bulle de la barre GlassKit.
+    private func systemRole(_ role: GlassTabRole?) -> TabRole? {
+        guard role == .search else { return nil }
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) { return .prominent }
+        #endif
+        return .search
     }
 
     @ViewBuilder
