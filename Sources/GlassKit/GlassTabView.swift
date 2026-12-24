@@ -37,6 +37,8 @@ public struct GlassTabView<Content: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var minimizer = GlassTabBarMinimizer()
+    @State private var navigation = NavigationReset()
+    @Environment(\.glassTabReselect) private var onReselect
 
     public init(items: [GlassTabItem],
                 selection: Binding<Int>,
@@ -72,9 +74,14 @@ public struct GlassTabView<Content: View>: View {
                 let reserved: CGFloat = (isPad ? 48 : compact ? 52 : 64) + 16
                 SafeAreaHost(insets: UIEdgeInsets(top: isPad ? reserved : 0, left: 0,
                                                   bottom: isPad ? 0 : reserved, right: 0),
-                             content: content(selection))
+                             content: content(selection),
+                             navigation: navigation)
                     .ignoresSafeArea()
                 GlassTabBar(items: items, selection: $selection, compact: compact)
+                    .onGlassTabReselect { id in
+                        navigation.popToRoot()
+                        onReselect?(id)
+                    }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
             }
@@ -89,6 +96,7 @@ public struct GlassTabView<Content: View>: View {
 private struct SafeAreaHost<Content: View>: UIViewControllerRepresentable {
     let insets: UIEdgeInsets
     let content: Content
+    let navigation: NavigationReset
 
     private func root(_ environment: EnvironmentValues) -> AnyView {
         AnyView(content.environment(\.self, environment))
@@ -98,12 +106,27 @@ private struct SafeAreaHost<Content: View>: UIViewControllerRepresentable {
         let host = UIHostingController(rootView: root(context.environment))
         host.view.backgroundColor = .clear
         host.additionalSafeAreaInsets = insets
+        navigation.host = host
         return host
     }
 
     func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) {
         host.rootView = root(context.environment)
         if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
+    }
+}
+
+/// Ramène à la racine les `NavigationStack` de l'onglet affiché (elles reposent sur des
+/// `UINavigationController`), sans demander à l'app de gérer un chemin.
+private final class NavigationReset {
+    weak var host: UIViewController?
+
+    func popToRoot() {
+        func visit(_ controller: UIViewController) {
+            (controller as? UINavigationController)?.popToRootViewController(animated: true)
+            controller.children.forEach(visit)
+        }
+        if let host { visit(host) }
     }
 }
 

@@ -84,9 +84,16 @@ extension EnvironmentValues {
     @Entry var glassTabBarBackground: GlassTabBarBackground = .regular
     @Entry var glassTabBarSelectedColor: Color? = nil
     @Entry var glassTabBarUnselectedColor: Color? = nil
+    @Entry var glassTabReselect: ((Int) -> Void)? = nil
 }
 
 extension View {
+    /// Appelé quand on touche l'onglet DÉJÀ sélectionné de la barre GlassKit. `GlassTabView`
+    /// revient de lui-même à la racine; avec un `GlassTabBar` seul, vide ta `NavigationPath` ici.
+    public func onGlassTabReselect(_ action: @escaping (Int) -> Void) -> some View {
+        environment(\.glassTabReselect, action)
+    }
+
     /// Fond de la barre: `.regular` (givré, défaut) ou `.clear` (verre clair).
     /// Sans effet sur la barre système de `GlassTabView` (le système décide).
     public func glassTabBarBackground(_ background: GlassTabBarBackground) -> some View {
@@ -114,6 +121,7 @@ public struct GlassTabBar: View {
     @Environment(\.glassTabBarBackground) private var background
     @Environment(\.glassTabBarSelectedColor) private var selectedColor
     @Environment(\.glassTabBarUnselectedColor) private var unselectedColor
+    @Environment(\.glassTabReselect) private var reselect
 
     public init(items: [GlassTabItem], selection: Binding<Int>, compact: Bool = false) {
         self.items = items
@@ -171,22 +179,66 @@ public struct GlassTabBar: View {
             mainBar
             if let searchItem { searchButton(searchItem) }
         }
+        .background { fusionBackground }
         .animation(Self.slide, value: isMinimized)
         .onChange(of: selection) { minimizer.isMinimized = false }
     }
 
+    /// iOS 26+, barre GlassKit avec recherche: les deux verres (capsule et bulle) sont peints
+    /// dans un même `GlassEffectContainer`, en FOND. Quand la bulle grossit sous le doigt et
+    /// touche la capsule, ils fusionnent; au repos (8 pt d'écart > 6) ils restent séparés.
+    /// La lentille reste au-dessus, hors du conteneur.
+    private var fuses: Bool {
+        if #available(iOS 26.0, *) {
+            return searchItem != nil && style == .custom && !forceFallback
+        }
+        return false
+    }
+
+    @State private var searchPressed = false
+
+    private var searchSide: CGFloat { isPadLayout ? 48 : compact ? 52 : 62 }
+
+    @ViewBuilder
+    private var fusionBackground: some View {
+        if #available(iOS 26.0, *), fuses {
+            let glass: Glass = background == .clear ? .clear : .regular
+            let size = searchPressed ? searchSide * 1.3 : searchSide
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 8) {
+                    Group {
+                        if isMinimized {
+                            Color.clear
+                        } else {
+                            Color.clear.glassEffect(glass, in: Capsule())
+                        }
+                    }
+                    .frame(maxWidth: maxBarWidth)
+                    .frame(height: barHeight)
+                    Color.clear
+                        .frame(width: searchSide, height: searchSide)
+                        .overlay {
+                            Color.clear
+                                .frame(width: size, height: size)
+                                .glassEffect(glass.interactive(), in: Circle())
+                                .offset(x: searchPressed ? -6 : 0)
+                        }
+                }
+            }
+            .animation(.spring(duration: 0.3, bounce: 0.35), value: searchPressed)
+        }
+    }
+
     private func searchButton(_ item: GlassTabItem) -> some View {
-        let side: CGFloat = isPadLayout ? 48 : compact ? 52 : 62
-        return Button {
+        Button {
+            if selection == item.id { reselect?(item.id) }
             selection = item.id
         } label: {
             iconView(item.icon)
                 .foregroundStyle(selection == item.id ? selectedStyle : unselectedStyle)
-                .frame(width: side, height: side)
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .glassSurface(Circle(), tint: .untinted, interactive: true, clear: background == .clear)
+        .buttonStyle(FusionPressStyle(side: searchSide, clear: background == .clear,
+                                      drawsGlass: !fuses, isPressed: $searchPressed))
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selection == item.id ? .isSelected : [])
     }
@@ -284,7 +336,7 @@ public struct GlassTabBar: View {
                         }
                         .compositingGroup()
                 }
-                .glassSurface(Capsule(), tint: .untinted, clear: background == .clear)
+                .modifier(CapsuleGlass(enabled: !fuses, clear: background == .clear))
 
                 // 2. La bulle: glass `clear` indépendant (hors de tout GlassEffectContainer,
                 // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
@@ -403,6 +455,8 @@ public struct GlassTabBar: View {
                 }
                 let wasDragging = isDragging
                 isDragging = false
+                // Un tap (pas un drag) sur l'onglet courant.
+                if !wasDragging && barItems[target].id == selection { reselect?(selection) }
                 withAnimation(Self.slide) {
                     selection = barItems[target].id
                     headPos = nil
@@ -413,6 +467,58 @@ public struct GlassTabBar: View {
                 // (`.constant`, setter filtrant), et la lentille doit alors revenir sans rester étirée.
                 withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = selectedIndex.map { CGFloat($0) } }
             }
+    }
+}
+
+/// Appui maintenu: la bulle grossit et s'avance vers la barre, jusqu'à la toucher.
+private struct FusionPressStyle: ButtonStyle {
+    let side: CGFloat
+    let clear: Bool
+    /// Faux quand le verre est peint par le fond fusionnant.
+    let drawsGlass: Bool
+    @Binding var isPressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let size = pressed ? side * 1.3 : side
+        // La place réservée ne change pas: la barre ne bouge pas quand la bulle grossit.
+        Color.clear
+            .frame(width: side, height: side)
+            .overlay {
+                configuration.label
+                    .frame(width: size, height: size)
+                    .contentShape(Circle())
+                    .modifier(CircleGlass(enabled: drawsGlass, clear: clear))
+                    .offset(x: pressed ? -6 : 0)
+            }
+            .animation(.spring(duration: 0.3, bounce: 0.35), value: pressed)
+            .onChange(of: pressed) { _, new in isPressed = new }
+    }
+}
+
+private struct CapsuleGlass: ViewModifier {
+    let enabled: Bool
+    let clear: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.glassSurface(Capsule(), tint: .untinted, clear: clear)
+        } else {
+            content
+        }
+    }
+}
+
+private struct CircleGlass: ViewModifier {
+    let enabled: Bool
+    let clear: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.glassSurface(Circle(), tint: .untinted, interactive: true, clear: clear)
+        } else {
+            content
+        }
     }
 }
 

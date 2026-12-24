@@ -90,7 +90,16 @@ GlassTabBar(items: items, selection: $tab)
 GlassTabItem(id: 4, title: "Search", symbol: "magnifyingglass", role: .search)
 ```
 
-Il s'affiche dans sa propre bulle à droite de la barre (en natif: `Tab(role: .search)` sur iOS 26, `.prominent` sur iOS 27 pour garder la bulle séparée). Mets `.searchable` sur le contenu de cet onglet, dans sa `NavigationStack`, avec `placement: .navigationBarDrawer(displayMode: .always)` pour que le champ soit toujours visible.
+Il s'affiche dans sa propre bulle à droite de la barre (sur la barre GlassKit iOS 26+, un appui maintenu la fait fusionner avec la barre) (en natif: `Tab(role: .search)` sur iOS 26, `.prominent` sur iOS 27 pour garder la bulle séparée). Mets `.searchable` sur le contenu de cet onglet, dans sa `NavigationStack`, avec `placement: .navigationBarDrawer(displayMode: .always)` pour que le champ soit toujours visible.
+
+### Toucher l'onglet courant
+
+Comme avec la barre système, toucher l'onglet déjà sélectionné ramène sa `NavigationStack` à la racine. C'est automatique dans un `GlassTabView`. Avec un `GlassTabBar` seul, fais-le toi-même:
+
+```swift
+GlassTabBar(items: items, selection: $tab)
+    .onGlassTabReselect { _ in path = NavigationPath() }
+```
 
 ### Replier la barre au défilement
 
