@@ -123,6 +123,17 @@ public struct GlassTabBar: View {
 
     private let inset: CGFloat = 4
 
+    @Environment(\.horizontalSizeClass) private var horizontalSize
+    @Environment(\.verticalSizeClass) private var verticalSize
+    /// Disposition iPad, comme la barre système: ajustée aux onglets, titres seuls.
+    /// (Les deux dimensions "regular": un grand iPhone en paysage garde la barre iPhone.)
+    private var isPadLayout: Bool { horizontalSize == .regular && verticalSize == .regular }
+    private var barHeight: CGFloat { isPadLayout ? 48 : compact ? 52 : 64 }
+    /// Largeur max: illimitée sur iPhone, 120 pt par onglet sur iPad.
+    private var maxBarWidth: CGFloat {
+        isPadLayout ? CGFloat(items.count) * 120 + inset * 2 : .infinity
+    }
+
     /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme (drag seulement).
     private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 170, damping: 15)
     /// Glissement vif et propre, identique sur toutes les versions d'iOS: tap, fin de drag,
@@ -131,7 +142,26 @@ public struct GlassTabBar: View {
     /// Distance (pt) avant qu'un appui devienne un drag.
     private static let dragThreshold: CGFloat = 6
 
+    @Environment(\.glassTabBarStyle) private var style
+    @Environment(\.glassForceFallback) private var forceFallback
+
+    /// iOS 26+: la `UITabBar` du système. `.glassTabBarStyle(.custom)`, `glassForceFallback`
+    /// ou un iOS antérieur: la barre dessinée par GlassKit.
     public var body: some View {
+        if #available(iOS 26.0, *), style != .custom, !forceFallback {
+            // La `UITabBar` dessine sa capsule 21 pt en retrait de chaque côté et garde un vide
+            // dessous: on compense pour qu'elle occupe la même place que la barre GlassKit.
+            NativeTabBar(items: items, selection: $selection, compact: compact,
+                         selectedColor: selectedColor, unselectedColor: unselectedColor)
+                .padding(.horizontal, -21)
+                .frame(height: 62, alignment: .top)
+                .frame(maxWidth: maxBarWidth)
+        } else {
+            glassKitBar
+        }
+    }
+
+    private var glassKitBar: some View {
         GeometryReader { geo in
             let itemWidth = (geo.size.width - inset * 2) / CGFloat(items.count)
             let head = headPos ?? CGFloat(selection)
@@ -199,7 +229,8 @@ public struct GlassTabBar: View {
             .contentShape(Capsule())
             .gesture(dragGesture(itemWidth: itemWidth))
         }
-        .frame(height: compact ? 52 : 64)
+        .frame(height: barHeight)
+        .frame(maxWidth: maxBarWidth)
         .onChange(of: selection) { _, new in
             // Changement venu de l'extérieur (ou d'un tap, déjà géré): glissement vif.
             // Si le geste a déjà placé le bord arrière sur la cible, on n'y touche pas.
@@ -232,9 +263,13 @@ public struct GlassTabBar: View {
 
     private func tabLabel(_ item: GlassTabItem, selected: Bool) -> some View {
         VStack(spacing: 2) {
-            iconView(item.icon)
-            if !compact {
-                Text(item.title).font(.system(size: 10, weight: .medium))
+            if isPadLayout && !compact {
+                Text(item.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+            } else {
+                iconView(item.icon)
+                if !compact {
+                    Text(item.title).font(.system(size: 10, weight: .medium))
+                }
             }
         }
         .foregroundStyle(selected ? selectedStyle : unselectedStyle)
@@ -291,7 +326,9 @@ public struct GlassTabBar: View {
                     lifted = false
                 }
                 // Après un drag, le bord arrière finit sa course en mou; après un tap, il suit sans traîner.
-                withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = CGFloat(target) }
+                // On relit `selection` au lieu de `target`: un binding peut refuser le changement
+                // (`.constant`, setter filtrant), et la lentille doit alors revenir sans rester étirée.
+                withAnimation(wasDragging ? Self.gum : Self.slide) { tailPos = CGFloat(selection) }
             }
     }
 }
@@ -373,12 +410,18 @@ private struct PreviewBackdrop: View {
 }
 
 #Preview("GlassTabBar · fallback · sombre · compacte") {
-    ZStack(alignment: .bottom) {
-        PreviewBackdrop()
-        GlassTabBar(items: previewItems, selection: .constant(1), compact: true).padding(20)
+    struct Demo: View {
+        @State var selection = 1
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection, compact: true).padding(20)
+            }
+            .environment(\.glassForceFallback, true)
+            .preferredColorScheme(.dark)
+        }
     }
-    .environment(\.glassForceFallback, true)
-    .preferredColorScheme(.dark)
+    return Demo()
 }
 
 #Preview("GlassTabBar · icônes personnalisées") {
@@ -403,6 +446,42 @@ private struct PreviewBackdrop: View {
                 GlassTabBar(items: previewItems, selection: $selection)
                     .glassTabBarBackground(.clear)
                     .padding(20)
+            }
+        }
+    }
+    return Demo()
+}
+
+// Sur iOS 18, GlassKit affiche sa barre dessinée: `glassForceFallback` la reproduit ici.
+// (L'apparence de la barre SYSTÈME d'iOS 18 demande un simulateur iOS 18.)
+#Preview("GlassTabBar · iOS 18 (simulé)") {
+    struct Demo: View {
+        @State var selection = 0
+        var body: some View {
+            ZStack(alignment: .bottom) {
+                PreviewBackdrop()
+                GlassTabBar(items: previewItems, selection: $selection).padding(20)
+            }
+            .environment(\.glassForceFallback, true)
+        }
+    }
+    return Demo()
+}
+
+#Preview("iOS 26+ natif / iOS 18 simulé") {
+    struct Demo: View {
+        @State var selection = 0
+        var body: some View {
+            ZStack {
+                PreviewBackdrop()
+                VStack(spacing: 40) {
+                    Text("iOS 26+ (natif)").font(.headline)
+                    GlassTabBar(items: previewItems, selection: $selection)
+                    Text("iOS 18 (GlassKit)").font(.headline)
+                    GlassTabBar(items: previewItems, selection: $selection)
+                        .environment(\.glassForceFallback, true)
+                }
+                .padding(20)
             }
         }
     }

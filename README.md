@@ -50,6 +50,12 @@ GlassTabView(items: items, selection: $tab) { id in
 
 **Navigation:** mets la `NavigationStack` DANS chaque onglet (dans la closure de contenu), pas autour du `GlassTabView`. Sinon un push recouvre tout l'écran, barre comprise (c'est le même comportement qu'un `TabView` système).
 
+**`GlassTabBar` seule:** sur iOS 26+ elle affiche aussi la barre du système (`UITabBar`). Pour notre barre (lentille chewing-gum, `glassTabBarBackground`), ajoute `.glassTabBarStyle(.custom)`. En natif, `.tint` et `glassTabBarColors` s'appliquent; le fond et la lentille sont ceux du système.
+
+**iPad:** la barre GlassKit est centrée, ajustée aux onglets et affiche les titres seuls; dans `GlassTabView` elle est en haut, comme la barre système.
+
+**`safeAreaInset` / `safeAreaBar`:** ceux du contenu d'un onglet s'empilent au-dessus de la barre. Pour cela, en barre GlassKit, le contenu est hébergé dans un `UIHostingController`: ses *preferences* (par ex. `.preferredColorScheme`, un titre destiné à une `NavigationStack` extérieure) ne remontent pas hors du `GlassTabView`.
+
 En natif: `.tint(_:)` colore l'onglet sélectionné; `glassTabBarColors` et `compact` ne s'appliquent pas (le système décide); une icône `.custom { vue }` est figée en image (elle suit la couleur de l'onglet). `glassForceFallback` force la barre GlassKit.
 
 ### Icônes des onglets

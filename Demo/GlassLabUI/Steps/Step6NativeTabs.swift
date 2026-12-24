@@ -68,6 +68,12 @@ private struct DemoApp: View {
                     .padding(16)
                     .padding(.bottom, 80)
                 }
+                // Un inset DANS l'onglet: il doit rester au-dessus de la barre d'onglets.
+                .safeAreaInset(edge: .bottom) {
+                    Text("safeAreaInset de l'onglet")
+                        .font(.footnote.bold()).padding(10)
+                        .frame(maxWidth: .infinity).background(.yellow)
+                }
                 .navigationTitle(items[id].title)
                 .toolbar {
                     if id == 0 { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", action: close) } }

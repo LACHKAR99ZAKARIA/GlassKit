@@ -34,6 +34,8 @@ public struct GlassTabView<Content: View>: View {
 
     @Environment(\.glassTabBarStyle) private var style
     @Environment(\.glassForceFallback) private var forceFallback
+    @Environment(\.horizontalSizeClass) private var horizontalSize
+    @Environment(\.verticalSizeClass) private var verticalSize
 
     public init(items: [GlassTabItem],
                 selection: Binding<Int>,
@@ -55,14 +57,47 @@ public struct GlassTabView<Content: View>: View {
         if #available(iOS 26.0, *), usesNative {
             NativeTabs(items: items, selection: $selection, content: content)
         } else {
-            ZStack(alignment: .bottom) {
-                content(selection)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // La barre RÉSERVE sa place (au lieu d'être posée par-dessus): les `safeAreaInset` /
+            // `safeAreaBar` du contenu s'empilent au-dessus d'elle, et le scroll passe dessous.
+            // iPad: en haut et centrée, comme le système. iPhone: en bas.
+            let isPad = horizontalSize == .regular && verticalSize == .regular
+            ZStack(alignment: isPad ? .top : .bottom) {
+                // Hauteur réservée = barre + ses marges verticales.
+                let reserved: CGFloat = (isPad ? 48 : compact ? 52 : 64) + 16
+                SafeAreaHost(insets: UIEdgeInsets(top: isPad ? reserved : 0, left: 0,
+                                                  bottom: isPad ? 0 : reserved, right: 0),
+                             content: content(selection))
+                    .ignoresSafeArea()
                 GlassTabBar(items: items, selection: $selection, compact: compact)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
+                    .padding(.vertical, 8)
             }
         }
+    }
+}
+
+/// Héberge le contenu dans un contrôleur UIKit pour lui ajouter des marges de sécurité.
+/// Un `safeAreaInset` SwiftUI posé à l'extérieur n'atteint pas les pages d'une `NavigationStack`;
+/// `additionalSafeAreaInsets` si, donc les `safeAreaInset` / `safeAreaBar` du contenu
+/// s'empilent au-dessus de la barre, comme avec un `TabView`.
+private struct SafeAreaHost<Content: View>: UIViewControllerRepresentable {
+    let insets: UIEdgeInsets
+    let content: Content
+
+    private func root(_ environment: EnvironmentValues) -> AnyView {
+        AnyView(content.environment(\.self, environment))
+    }
+
+    func makeUIViewController(context: Context) -> UIHostingController<AnyView> {
+        let host = UIHostingController(rootView: root(context.environment))
+        host.view.backgroundColor = .clear
+        host.additionalSafeAreaInsets = insets
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) {
+        host.rootView = root(context.environment)
+        if host.additionalSafeAreaInsets != insets { host.additionalSafeAreaInsets = insets }
     }
 }
 

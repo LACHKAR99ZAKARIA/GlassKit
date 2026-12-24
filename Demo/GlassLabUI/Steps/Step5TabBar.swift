@@ -8,6 +8,7 @@ struct Step5TabBar: View {
     @State private var selection = 0
     @State private var compact = false
     @State private var clearBackground = false
+    @State private var native = true
     enum Palette: String, CaseIterable { case system, orange, custom }
     @State private var palette: Palette = .system
 
@@ -49,6 +50,7 @@ struct Step5TabBar: View {
                     }
                     GlassTabBar(items: items, selection: $selection, compact: compact)
                         // Comme un TabView natif: `.tint` colore l'onglet sélectionné.
+                        .glassTabBarStyle(native ? .automatic : .custom)
                         .glassTabBarBackground(clearBackground ? .clear : .regular)
                         .tint(palette == .orange ? .orange : nil)
                         // Couleurs explicites (sélectionné / non sélectionné).
@@ -60,6 +62,7 @@ struct Step5TabBar: View {
                 }
             },
             controls: {
+                Toggle("Barre native (iOS 26+)", isOn: $native)
                 Toggle("Compacte (icônes seules)", isOn: $compact)
                 Toggle("Fond clear", isOn: $clearBackground)
                 Picker("Couleurs", selection: $palette) {
