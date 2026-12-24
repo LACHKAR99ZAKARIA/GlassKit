@@ -84,6 +84,16 @@ GlassTabBar(items: items, selection: $tab)
 
 `.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).
 
+### Verre réfractant avant iOS 26
+
+Sur iOS 17 et 18, le verre déforme le contenu qui passe derrière lui, comme le fait Telegram. Cela repose sur des **API privées** de Core Animation (`CABackdropLayer`, `CAFilter`, `CAMutableMeshTransform`): Apple peut refuser l'app à la review, et une mise à jour peut les changer. Pour rester sur des API publiques (flou simple):
+
+```swift
+ContentView().glassRefraction(false)
+```
+
+Le flou simple est aussi utilisé avec « Réduire la transparence ». Les formes fusionnées d'un `GlassGroup` sont floutées, sans réfraction.
+
 ### Fusion de formes (`GlassGroup`)
 
 Sur iOS 26+, `GlassEffectContainer` fusionne les formes proches. Avant, GlassKit dessine la même fusion (un seul verre découpé par l'union "liquide" des formes), sans réfraction. La fusion dessinée suit les changements de position (drag, slider) mais n'interpole pas une animation `withAnimation`.

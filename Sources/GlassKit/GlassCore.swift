@@ -87,7 +87,8 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
                 in: shape
             )
         } else {
-            content.modifier(FallbackGlass(shape: shape, tint: tint, interactive: interactive, isDark: isDark))
+            content.modifier(FallbackGlass(shape: shape, tint: tint, interactive: interactive,
+                                            isDark: isDark, clear: clearVariant))
         }
     }
 }
@@ -110,17 +111,23 @@ extension View {
 
 // MARK: - 5. Le fallback dessiné
 
-/// Mêmes couches que le verre classique, sans API privée:
-/// flou du fond → teinte → reflet → bord lumineux → ombre.
-/// Pas de réfraction: elle n'existe pas en SwiftUI public.
+/// Fond → teinte → reflet → bord lumineux → ombre. Le fond est réfracté par `LiquidBackdrop`
+/// (API privées), ou simplement flouté avec `.glassRefraction(false)`.
 struct FallbackGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     let tint: GlassTint
     let interactive: Bool
     let isDark: Bool
+    var clear = false
 
     @GestureState private var pressed = false
     @Environment(\.glassInFallbackGroup) private var inGroup
+    @Environment(\.glassRefraction) private var refraction
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var refracts: Bool {
+        refraction && !reduceTransparency && LiquidBackdrop<S>.isAvailable
+    }
 
     func body(content: Content) -> some View {
         content
@@ -133,21 +140,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
             }
             .background {
                 if !inGroup {
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    if let c = tint.color(isDark: isDark) { shape.fill(c) }
-                    shape.fill(LinearGradient(
-                        colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0.0)],
-                        startPoint: .top, endPoint: .bottom))
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(isDark ? 0.40 : 0.80),
-                                     .white.opacity(0.05),
-                                     .white.opacity(isDark ? 0.18 : 0.40)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1)
-                }
-                .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
+                    if refracts { refractiveLayers } else { blurLayers }
                 }
             }
             .scaleEffect(interactive && pressed ? 1.06 : 1)
@@ -155,6 +148,53 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true },
                 including: interactive ? .all : .subviews)
+    }
+
+    private var blurLayers: some View {
+        ZStack {
+            shape.fill(.ultraThinMaterial)
+            if let c = tint.color(isDark: isDark) { shape.fill(c) }
+            shape.fill(LinearGradient(
+                colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0.0)],
+                startPoint: .top, endPoint: .bottom))
+            rim
+        }
+        .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
+    }
+
+    private var refractiveLayers: some View {
+        ZStack {
+            // L'ombre seule, évidée: elle ne doit pas assombrir ce que le verre réfracte.
+            shape.fill(.black)
+                .shadow(color: .black.opacity(isDark ? 0.45 : 0.18), radius: 14, y: 6)
+                .mask {
+                    Rectangle().padding(-40)
+                        .overlay { shape.blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+            LiquidBackdrop(shape: shape, clear: clear)
+            if let c = tint.color(isDark: isDark) { shape.fill(c) }
+            // Voile léger, pour garder les icônes lisibles.
+            if !clear { shape.fill((isDark ? Color.black : .white).opacity(0.16)) }
+            shape.fill(LinearGradient(
+                colors: [.white.opacity(isDark ? 0.08 : 0.18), .white.opacity(0.0)],
+                startPoint: .top, endPoint: .center))
+            // Reflet diffus sur l'épaisseur du bord.
+            shape.strokeBorder(.white.opacity(isDark ? 0.14 : 0.35), lineWidth: 4)
+                .blur(radius: 3)
+                .clipShape(shape)
+            rim
+        }
+    }
+
+    private var rim: some View {
+        shape.strokeBorder(
+            LinearGradient(
+                colors: [.white.opacity(isDark ? 0.40 : 0.80),
+                         .white.opacity(0.05),
+                         .white.opacity(isDark ? 0.18 : 0.40)],
+                startPoint: .topLeading, endPoint: .bottomTrailing),
+            lineWidth: 1)
     }
 }
 
