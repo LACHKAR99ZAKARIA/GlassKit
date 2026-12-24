@@ -172,7 +172,10 @@ public struct GlassTabBar: View {
     @Environment(\.glassTabBarMinimizer) private var minimizer
 
     /// Repliée en bulle (`glassTabBarMinimizeOnScroll`); jamais sur iPad.
-    private var isMinimized: Bool { minimizer.isMinimized && !isPadLayout && selectedIndex != nil }
+    private var isMinimized: Bool { minimizer.isMinimized && !isPadLayout }
+
+    /// Le dernier onglet de la capsule visité: c'est lui que montre la bulle pendant la recherche.
+    @State private var lastBarSelection: Int?
 
     public var body: some View {
         HStack(spacing: 8) {
@@ -181,7 +184,10 @@ public struct GlassTabBar: View {
         }
         .background { fusionBackground }
         .animation(Self.slide, value: isMinimized)
-        .onChange(of: selection) { minimizer.isMinimized = false }
+        .onChange(of: selection, initial: true) {
+            minimizer.isMinimized = false
+            if selectedIndex != nil { lastBarSelection = selection }
+        }
     }
 
     /// iOS 26+, barre GlassKit avec recherche: les deux verres (capsule et bulle) sont peints
@@ -250,19 +256,21 @@ public struct GlassTabBar: View {
                 .opacity(isMinimized ? 0 : 1)
                 .allowsHitTesting(!isMinimized)
                 .accessibilityHidden(isMinimized)
-            if isMinimized, let item = items.first(where: { $0.id == selection }) {
+            if isMinimized, let item = barItems.first(where: { $0.id == selection })
+                ?? barItems.first(where: { $0.id == lastBarSelection }) ?? barItems.first {
                 bubble(item).transition(.scale.combined(with: .opacity))
             }
         }
     }
 
-    /// La barre repliée: l'onglet courant seul. Un tap la redéploie.
+    /// La barre repliée: l'onglet courant seul (pendant la recherche, le dernier visité).
+    /// Un tap la redéploie.
     private func bubble(_ item: GlassTabItem) -> some View {
         Button {
             minimizer.isMinimized = false
         } label: {
             iconView(item.icon)
-                .foregroundStyle(selectedStyle)
+                .foregroundStyle(item.id == selection ? selectedStyle : unselectedStyle)
                 .frame(width: 56, height: 56)
                 .contentShape(Circle())
         }
@@ -429,7 +437,8 @@ public struct GlassTabBar: View {
         return DragGesture(minimumDistance: 0)
             .onChanged { value in
                 // La lentille s'agrandit dès l'appui, sans attendre que le doigt bouge.
-                if !lifted { withAnimation(Self.slide) { lifted = true } }
+                // Sauf en quittant la recherche: un simple tap doit changer d'onglet sans transition.
+                if !lifted && (selectedIndex != nil || isDragging) { withAnimation(Self.slide) { lifted = true } }
                 // Tant que le doigt n'a pas vraiment bougé, les bords restent en place: c'est peut-être un tap.
                 if !isDragging {
                     guard abs(value.translation.width) > Self.dragThreshold else { return }
@@ -455,6 +464,18 @@ public struct GlassTabBar: View {
                 }
                 let wasDragging = isDragging
                 isDragging = false
+                // Depuis la recherche, la lentille n'est nulle part: elle apparaît directement
+                // sur l'onglet touché au lieu de glisser depuis le premier.
+                if !wasDragging && selectedIndex == nil {
+                    var instant = Transaction(); instant.disablesAnimations = true
+                    withTransaction(instant) {
+                        selection = barItems[target].id
+                        headPos = nil
+                        tailPos = nil
+                        lifted = false
+                    }
+                    return
+                }
                 // Un tap (pas un drag) sur l'onglet courant.
                 if !wasDragging && barItems[target].id == selection { reselect?(selection) }
                 withAnimation(Self.slide) {

@@ -108,7 +108,7 @@ ScrollView { … }
     .glassTabBarMinimizeOnScroll()
 ```
 
-En descendant, la barre se replie en une bulle avec l'onglet courant; elle revient en remontant, en haut de liste ou au tap. iPhone seulement. Dans un `GlassTabView` natif, c'est le repli du système (`tabBarMinimizeBehavior`).
+En descendant, la barre se replie en une bulle avec l'onglet courant (dans l'onglet recherche : le dernier visité, à côté de la loupe); elle revient en remontant, en haut de liste ou au tap. iPhone seulement. Dans un `GlassTabView` natif, c'est le repli du système (`tabBarMinimizeBehavior`).
 
 ### Verre réfractant avant iOS 26
 
