@@ -107,7 +107,7 @@ view.environment(\.glassForceFallback, true)
 | Type | Rôle |
 |---|---|
 | `glassSurface(_:tint:interactive:clear:)` | verre natif ou dessiné selon l'OS |
-| `GlassGroup` | `GlassEffectContainer` en natif, passe-plat avant |
+| `GlassGroup` | `GlassEffectContainer` en natif, fusion dessinée avant |
 | `GlassTint` | `.panel`, `.untinted`, `.clear`, `.custom(Color)` |
 | `Animation.glass` | ressort adapté à l'OS (`GlassSpring.legacy` / `.ios26`) |
 | `GlassTabBar` | barre avec une lentille en "chewing-gum" qui suit le doigt |
@@ -129,4 +129,4 @@ view.environment(\.glassForceFallback, true)
 
 ## Démo
 
-`Demo/GlassLabUI.xcodeproj` utilise le package en local (5 étapes: OS, teintes, fusion, ressorts, tab bar).
+`Demo/GlassLabUI.xcodeproj` utilise le package en local (6 étapes: OS, teintes, fusion, ressorts, tab bar, TabView).
