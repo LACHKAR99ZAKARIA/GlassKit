@@ -26,8 +26,8 @@ public enum GlassImpl: String, Sendable {
         return .fallback
     }
 
-    /// Seul `GlassEffectContainer` sait fusionner des formes proches.
-    public var mergesShapes: Bool { self == .native }
+    /// Natif: `GlassEffectContainer`. Fallback: fusion dessinée par `GlassGroup`.
+    public var mergesShapes: Bool { true }
 }
 
 // MARK: - 2. Teinte
@@ -120,10 +120,19 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
     let isDark: Bool
 
     @GestureState private var pressed = false
+    @Environment(\.glassInFallbackGroup) private var inGroup
 
     func body(content: Content) -> some View {
         content
+            // Dans un `GlassGroup`, la forme ne se dessine pas: elle s'annonce au groupe,
+            // qui peint un seul verre pour toutes (et les fait fusionner).
+            .anchorPreference(key: GlassBlobKey.self, value: .bounds) { anchor in
+                inGroup ? [GlassBlob(bounds: anchor,
+                                     path: { shape.path(in: $0) },
+                                     tint: tint.color(isDark: isDark))] : []
+            }
             .background {
+                if !inGroup {
                 ZStack {
                     shape.fill(.ultraThinMaterial)
                     if let c = tint.color(isDark: isDark) { shape.fill(c) }
@@ -139,6 +148,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
                         lineWidth: 1)
                 }
                 .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
+                }
             }
             .scaleEffect(interactive && pressed ? 1.06 : 1)
             .animation(.glass, value: pressed)
@@ -151,7 +161,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
 // MARK: - 6. Groupe / fusion de formes
 
 /// Natif → `GlassEffectContainer`: deux formes plus proches que `spacing` fusionnent
-/// en une goutte. Fallback → passe-plat, les formes restent séparées.
+/// en une goutte. Fallback → fusion "metaball" dessinée (sans réfraction).
 public struct GlassGroup<Content: View>: View {
     public var spacing: CGFloat
     private let content: Content
@@ -167,6 +177,80 @@ public struct GlassGroup<Content: View>: View {
             GlassEffectContainer(spacing: spacing) { content }
         } else {
             content
+                .environment(\.glassInFallbackGroup, true)
+                .backgroundPreferenceValue(GlassBlobKey.self) { blobs in
+                    MergedGlass(blobs: blobs, radius: spacing * 0.4)
+                }
+        }
+    }
+}
+
+// MARK: Fusion en fallback
+
+extension EnvironmentValues {
+    @Entry var glassInFallbackGroup: Bool = false
+}
+
+struct GlassBlob {
+    let bounds: Anchor<CGRect>
+    let path: (CGRect) -> Path
+    let tint: Color?
+}
+
+struct GlassBlobKey: PreferenceKey {
+    static var defaultValue: [GlassBlob] { [] }
+    static func reduce(value: inout [GlassBlob], nextValue: () -> [GlassBlob]) {
+        value += nextValue()
+    }
+}
+
+/// Un seul verre découpé par l'union "liquide" des formes: on floute leurs silhouettes puis
+/// on seuille l'alpha. Deux formes proches voient leurs flous s'additionner et se relient.
+private struct MergedGlass: View {
+    let blobs: [GlassBlob]
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    /// Marge du dessin, pour que le flou et l'ombre ne soient pas coupés.
+    private let margin: CGFloat = 40
+
+    var body: some View {
+        GeometryReader { geo in
+            let paths = blobs.map { $0.path(geo[$0.bounds].offsetBy(dx: margin, dy: margin)) }
+            let isDark = scheme == .dark
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                if let tint = blobs.first?.tint { Rectangle().fill(tint) }
+                LinearGradient(colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .mask { silhouette(paths, threshold: 0.5) }
+            .overlay {
+                // Liseré: la silhouette moins une silhouette légèrement rétrécie.
+                LinearGradient(colors: [.white.opacity(isDark ? 0.40 : 0.90),
+                                        .white.opacity(isDark ? 0.10 : 0.30)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .mask {
+                        silhouette(paths, threshold: 0.5)
+                            .overlay { silhouette(paths, threshold: 0.56).blendMode(.destinationOut) }
+                            .compositingGroup()
+                    }
+            }
+            .compositingGroup()
+            .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
+            .frame(width: geo.size.width + margin * 2, height: geo.size.height + margin * 2)
+            .offset(x: -margin, y: -margin)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func silhouette(_ paths: [Path], threshold: Double) -> some View {
+        Canvas { context, _ in
+            context.addFilter(.alphaThreshold(min: threshold, color: .black))
+            context.addFilter(.blur(radius: radius))
+            context.drawLayer { layer in
+                for path in paths { layer.fill(path, with: .color(.black)) }
+            }
         }
     }
 }

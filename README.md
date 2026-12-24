@@ -84,6 +84,10 @@ GlassTabBar(items: items, selection: $tab)
 
 `.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).
 
+### Fusion de formes (`GlassGroup`)
+
+Sur iOS 26+, `GlassEffectContainer` fusionne les formes proches. Avant, GlassKit dessine la même fusion (un seul verre découpé par l'union "liquide" des formes), sans réfraction. La fusion dessinée suit les changements de position (drag, slider) mais n'interpole pas une animation `withAnimation`.
+
 ### Couleurs de la tab bar
 
 | Besoin | API |
