@@ -138,7 +138,7 @@ public struct GlassTabBar: View {
     private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 170, damping: 15)
     /// Glissement vif et propre, identique sur toutes les versions d'iOS: tap, fin de drag,
     /// changement de sélection venu de l'extérieur. (`.glass` legacy est suramorti: ~2 s.)
-    private static let slide = Animation.spring(duration: 0.32, bounce: 0.12)
+    private static let slide = Animation.spring(duration: 0.22, bounce: 0.3)
     /// Distance (pt) avant qu'un appui devienne un drag.
     private static let dragThreshold: CGFloat = 6
 
