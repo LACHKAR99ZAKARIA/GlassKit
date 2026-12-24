@@ -97,7 +97,7 @@ extension View {
     /// Dessine `shape` en verre derrière la vue.
     /// - Parameters:
     ///   - tint: teinte du verre.
-    ///   - interactive: effet de press (flex natif, scale en fallback).
+    ///   - interactive: effet de press et d'étirement au drag (natif, ou reproduit en fallback).
     ///   - clear: variante `clear` du natif (plus transparente).
     public func glassSurface<S: InsettableShape>(
         _ shape: S,
@@ -120,7 +120,9 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
     let isDark: Bool
     var clear = false
 
-    @GestureState private var pressed = false
+    /// Déplacement du doigt pendant l'appui; nil au repos. Le retour rebondit.
+    @GestureState private var drag: CGSize?
+    @State private var size = CGSize.zero
     @Environment(\.glassInFallbackGroup) private var inGroup
     @Environment(\.glassRefraction) private var refraction
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -143,11 +145,34 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
                     if refracts { refractiveLayers } else { blurLayers }
                 }
             }
-            .scaleEffect(interactive && pressed ? 1.06 : 1)
-            .animation(.glass, value: pressed)
+            .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
+            .scaleEffect(x: elasticScale.width, y: elasticScale.height)
+            .offset(x: pull.width * 0.3, y: pull.height * 0.3)
+            // Suit le doigt de près, puis rebondit davantage au relâchement.
+            .animation(drag == nil ? .spring(duration: 0.45, bounce: 0.55)
+                                   : .spring(duration: 0.25, bounce: 0.3), value: drag)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true },
+                DragGesture(minimumDistance: 0).updating($drag) { value, state, _ in
+                    state = value.translation
+                },
                 including: interactive ? .all : .subviews)
+    }
+
+    // MARK: Élasticité, comme le verre interactif d'iOS 26
+
+    /// Le déplacement du doigt avec résistance: il suit au début, puis plafonne vers 80 pt.
+    private var pull: CGSize {
+        guard interactive, let drag else { return .zero }
+        func resist(_ d: CGFloat) -> CGFloat { d / (1 + abs(d) / 80) }
+        return CGSize(width: resist(drag.width), height: resist(drag.height))
+    }
+
+    /// La forme grossit à l'appui, s'allonge dans le sens du drag et s'amincit en travers.
+    private var elasticScale: CGSize {
+        guard interactive, drag != nil else { return CGSize(width: 1, height: 1) }
+        let x = abs(pull.width) / (size.width + 120)
+        let y = abs(pull.height) / (size.height + 120)
+        return CGSize(width: 1.06 + x - y * 0.5, height: 1.06 + y - x * 0.5)
     }
 
     private var blurLayers: some View {
