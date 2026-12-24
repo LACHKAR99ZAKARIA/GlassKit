@@ -68,6 +68,7 @@ private struct DemoApp: View {
                     .padding(16)
                     .padding(.bottom, 80)
                 }
+                .glassTabBarMinimizeOnScroll()
                 // Un inset DANS l'onglet: il doit rester au-dessus de la barre d'onglets.
                 .safeAreaInset(edge: .bottom) {
                     Text("safeAreaInset de l'onglet")

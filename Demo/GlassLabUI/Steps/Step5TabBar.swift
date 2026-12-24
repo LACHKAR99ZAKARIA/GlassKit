@@ -48,6 +48,8 @@ struct Step5TabBar: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 110)
                     }
+                    // La barre se replie en bulle quand on descend.
+                    .glassTabBarMinimizeOnScroll()
                     GlassTabBar(items: items, selection: $selection, compact: compact)
                         // Comme un TabView natif: `.tint` colore l'onglet sélectionné.
                         .glassTabBarStyle(native ? .automatic : .custom)

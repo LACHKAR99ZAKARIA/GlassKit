@@ -36,6 +36,7 @@ public struct GlassTabView<Content: View>: View {
     @Environment(\.glassForceFallback) private var forceFallback
     @Environment(\.horizontalSizeClass) private var horizontalSize
     @Environment(\.verticalSizeClass) private var verticalSize
+    @State private var minimizer = GlassTabBarMinimizer()
 
     public init(items: [GlassTabItem],
                 selection: Binding<Int>,
@@ -54,6 +55,11 @@ public struct GlassTabView<Content: View>: View {
     }
 
     public var body: some View {
+        tabs.environment(\.glassTabBarMinimizer, minimizer)
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
         if #available(iOS 26.0, *), usesNative {
             NativeTabs(items: items, selection: $selection, content: content)
         } else {
@@ -106,6 +112,7 @@ private struct NativeTabs<Content: View>: View {
     let items: [GlassTabItem]
     @Binding var selection: Int
     let content: (Int) -> Content
+    @Environment(\.glassTabBarMinimizer) private var minimizer
 
     var body: some View {
         TabView(selection: $selection) {
@@ -117,6 +124,7 @@ private struct NativeTabs<Content: View>: View {
                 }
             }
         }
+        .tabBarMinimizeBehavior(minimizer.isEnabled ? .onScrollDown : .automatic)
     }
 
     @ViewBuilder

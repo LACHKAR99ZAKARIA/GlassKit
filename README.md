@@ -84,6 +84,15 @@ GlassTabBar(items: items, selection: $tab)
 
 `.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).
 
+### Replier la barre au défilement
+
+```swift
+ScrollView { … }
+    .glassTabBarMinimizeOnScroll()
+```
+
+En descendant, la barre se replie en une bulle avec l'onglet courant; elle revient en remontant, en haut de liste ou au tap. iPhone seulement. Dans un `GlassTabView` natif, c'est le repli du système (`tabBarMinimizeBehavior`).
+
 ### Verre réfractant avant iOS 26
 
 Sur iOS 17 et 18, le verre déforme le contenu qui passe derrière lui, comme le fait Telegram. Cela repose sur des **API privées** de Core Animation (`CABackdropLayer`, `CAFilter`, `CAMutableMeshTransform`): Apple peut refuser l'app à la review, et une mise à jour peut les changer. Pour rester sur des API publiques (flou simple):

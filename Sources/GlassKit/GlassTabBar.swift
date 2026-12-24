@@ -145,9 +145,45 @@ public struct GlassTabBar: View {
     @Environment(\.glassTabBarStyle) private var style
     @Environment(\.glassForceFallback) private var forceFallback
 
+    @Environment(\.glassTabBarMinimizer) private var minimizer
+
+    /// Repliée en bulle (`glassTabBarMinimizeOnScroll`); jamais sur iPad.
+    private var isMinimized: Bool { minimizer.isMinimized && !isPadLayout }
+
+    public var body: some View {
+        ZStack(alignment: .leading) {
+            fullBar
+                .scaleEffect(isMinimized ? 0.2 : 1, anchor: .leading)
+                .opacity(isMinimized ? 0 : 1)
+                .allowsHitTesting(!isMinimized)
+                .accessibilityHidden(isMinimized)
+            if isMinimized, let item = items.first(where: { $0.id == selection }) {
+                bubble(item).transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(Self.slide, value: isMinimized)
+        .onChange(of: selection) { minimizer.isMinimized = false }
+    }
+
+    /// La barre repliée: l'onglet courant seul. Un tap la redéploie.
+    private func bubble(_ item: GlassTabItem) -> some View {
+        Button {
+            minimizer.isMinimized = false
+        } label: {
+            iconView(item.icon)
+                .foregroundStyle(selectedStyle)
+                .frame(width: 56, height: 56)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassSurface(Circle(), tint: .untinted, interactive: true)
+        .accessibilityLabel(item.title)
+    }
+
     /// iOS 26+: la `UITabBar` du système. `.glassTabBarStyle(.custom)`, `glassForceFallback`
     /// ou un iOS antérieur: la barre dessinée par GlassKit.
-    public var body: some View {
+    @ViewBuilder
+    private var fullBar: some View {
         if #available(iOS 26.0, *), style != .custom, !forceFallback {
             // La `UITabBar` dessine sa capsule 21 pt en retrait de chaque côté et garde un vide
             // dessous: on compense pour qu'elle occupe la même place que la barre GlassKit.
