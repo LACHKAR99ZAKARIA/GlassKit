@@ -36,7 +36,7 @@ private struct MeshFace { var indices: (UInt32, UInt32, UInt32, UInt32); var w: 
 
 struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     let shape: S
-    /// Verre `clear`: lisse, bord plus courbé. Sinon: givré (le fond est diffusé, pas flouté).
+    /// Verre `clear`: presque net, bord plus courbé. Sinon: fond diffusé (le givre: voile et grain).
     let clear: Bool
 
     static var isAvailable: Bool {
@@ -50,7 +50,7 @@ struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     func makeUIView(context: Context) -> LiquidBackdropView { LiquidBackdropView() }
 
     func updateUIView(_ view: LiquidBackdropView, context: Context) {
-        view.configure(blur: clear ? 0.8 : 1.2, bend: clear ? 16 : 20, frost: clear ? 0 : 4) { shape.path(in: $0).cgPath }
+        view.configure(blur: clear ? 0.8 : 4, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
     }
 }
 
@@ -66,8 +66,6 @@ final class LiquidBackdropView: UIView {
     private var path: ((CGRect) -> CGPath)?
     private var blur: CGFloat = 3
     private var bend: CGFloat = 20
-    /// Amplitude (pt) de la diffusion givrée; 0 = verre lisse.
-    private var frost: CGFloat = 0
     private var builtSize = CGSize.zero
 
     override init(frame: CGRect) {
@@ -80,12 +78,11 @@ final class LiquidBackdropView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(blur: CGFloat, bend: CGFloat, frost: CGFloat, path: @escaping (CGRect) -> CGPath) {
+    func configure(blur: CGFloat, bend: CGFloat, path: @escaping (CGRect) -> CGPath) {
         self.path = path
-        if self.blur != blur || self.bend != bend || self.frost != frost || backdrop.layer.filters == nil {
+        if self.blur != blur || self.bend != bend || backdrop.layer.filters == nil {
             self.blur = blur
             self.bend = bend
-            self.frost = frost
             builtSize = .zero
             backdrop.layer.filters = [saturationFilter(1.15), blurFilter(blur)].compactMap { $0 }
         }
@@ -144,12 +141,7 @@ final class LiquidBackdropView: UIView {
                 if py < 0 { ny = -ny }
                 let t = max(0, min(1, 1 + distance / band))
                 let shift = amount * t * t
-                // Givre: chaque point va chercher le fond un peu à côté, au hasard (mais
-                // toujours le même hasard, pour que le verre ne scintille pas).
-                let grainX = Self.noise(column, row, 1) * frost
-                let grainY = Self.noise(column, row, 2) * frost
-                let from = CGPoint(x: u - (nx * shift - grainX) / size.width,
-                                   y: v - (ny * shift - grainY) / size.height)
+                let from = CGPoint(x: u - nx * shift / size.width, y: v - ny * shift / size.height)
                 vertices.append(MeshVertex(from: from, x: u, y: v, z: 0))
             }
         }
@@ -173,14 +165,6 @@ final class LiquidBackdropView: UIView {
         }
         result?.setValue(0, forKey: "subdivisionSteps")
         return result
-    }
-
-    /// Pseudo-hasard stable dans -1...1.
-    private static func noise(_ x: Int, _ y: Int, _ seed: Int) -> CGFloat {
-        var h = UInt64(truncatingIfNeeded: x &* 374_761_393 &+ y &* 668_265_263 &+ seed &* 2_147_483_647)
-        h = (h ^ (h >> 13)) &* 1_274_126_177
-        h ^= h >> 16
-        return CGFloat(h % 2001) / 1000 - 1
     }
 
     private func filter(_ name: String) -> NSObject? {

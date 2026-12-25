@@ -360,11 +360,13 @@ public struct GlassTabBar: View {
                 .mask {
                     Rectangle()
                         .overlay(alignment: .topLeading) {
-                            // 65 % seulement: il faut que le verre ait encore quelque chose à
-                            // réfracter, sinon la bulle devient un aplat pâle sans effet.
+                            // Au repos, les libellés de la barre sont retirés sous toute la
+                            // bulle. Soulevée, ils restent le long de son bord: le verre les
+                            // réfracte et la double image n'apparaît qu'aux extrémités, jamais
+                            // au centre.
                             Capsule()
-                                // Une simple opacité: elle s'anime sans artefact à l'appui.
-                                .fill(Color.black.opacity(lifted ? 0.1 : 1))
+                                .padding(lifted ? 16 : 0)
+                                .blur(radius: lifted ? 5 : 0)
                                 .frame(width: lensWidth, height: lensHeight)
                                 .offset(x: lensX, y: lensY)
                                 .opacity(showsLens ? 1 : 0)
