@@ -212,7 +212,8 @@ public struct GlassTabBar: View {
 
     public var body: some View {
         HStack(spacing: 8) {
-            mainBar
+            // Repliée, la bulle se range au bord gauche même si la barre était rétrécie et centrée.
+            mainBar.frame(maxWidth: isMinimized ? .infinity : nil, alignment: .leading)
             if let searchItem { searchButton(searchItem) }
         }
         .background { fusionBackground }
