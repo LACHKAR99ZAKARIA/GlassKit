@@ -7,7 +7,18 @@ import GlassKit
 struct Step5TabBar: View {
     @State private var selection = 0
     @State private var compact = false
-    @State private var clearBackground = false
+    enum Fond: String, CaseIterable {
+        case regular, clear, couleur
+        func background(_ color: Color) -> GlassTabBarBackground {
+            switch self {
+            case .regular: .regular
+            case .clear: .clear
+            case .couleur: .tinted(color.opacity(0.45))
+            }
+        }
+    }
+    @State private var barFond: Fond = .regular
+    @State private var searchFond: Fond = .regular
     @State private var native = true
     enum Palette: String, CaseIterable { case system, orange, custom }
     @State private var palette: Palette = .system
@@ -54,7 +65,8 @@ struct Step5TabBar: View {
                     GlassTabBar(items: items, selection: $selection, compact: compact)
                         // Comme un TabView natif: `.tint` colore l'onglet sélectionné.
                         .glassTabBarStyle(native ? .automatic : .custom)
-                        .glassTabBarBackground(clearBackground ? .clear : .regular)
+                        .glassTabBarBackground(barFond.background(.blue),
+                                               search: searchFond.background(.orange))
                         .tint(palette == .orange ? .orange : nil)
                         // Couleurs explicites (sélectionné / non sélectionné).
                         .glassTabBarColors(
@@ -67,12 +79,20 @@ struct Step5TabBar: View {
             controls: {
                 Toggle("Barre native (iOS 26+)", isOn: $native)
                 Toggle("Compacte (icônes seules)", isOn: $compact)
-                Toggle("Fond clear", isOn: $clearBackground)
+                LabeledContent("Fond barre") { fondPicker($barFond) }
+                LabeledContent("Fond recherche") { fondPicker($searchFond) }
                 Picker("Couleurs", selection: $palette) {
                     ForEach(Palette.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
             })
+    }
+
+    private func fondPicker(_ selection: Binding<Fond>) -> some View {
+        Picker("Fond", selection: selection) {
+            ForEach(Fond.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 }
 

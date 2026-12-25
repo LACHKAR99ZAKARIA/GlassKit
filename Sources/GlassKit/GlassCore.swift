@@ -121,7 +121,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
     var clear = false
 
     /// Déplacement du doigt pendant l'appui; nil au repos. Le retour rebondit.
-    @GestureState private var drag: CGSize?
+    @State private var drag: CGSize?
     @State private var size = CGSize.zero
     @Environment(\.glassInFallbackGroup) private var inGroup
     @Environment(\.glassRefraction) private var refraction
@@ -151,11 +151,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
             // Suit le doigt de près, puis rebondit davantage au relâchement.
             .animation(drag == nil ? .spring(duration: 0.45, bounce: 0.55)
                                    : .spring(duration: 0.25, bounce: 0.3), value: drag)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0).updating($drag) { value, state, _ in
-                    state = value.translation
-                },
-                including: interactive ? .all : .subviews)
+            .modifier(PressTracking(enabled: interactive, drag: $drag))
     }
 
     // MARK: Élasticité, comme le verre interactif d'iOS 26
@@ -366,6 +362,75 @@ private struct PreviewBackdrop: View {
                 Color.clear.frame(width: 90, height: 90).glassSurface(Circle(), tint: .untinted, clear: true)
                 Color.clear.frame(width: 170, height: 90).glassSurface(Capsule(), tint: .untinted, clear: true)
             }
+        }
+    }
+}
+
+// MARK: - Suivi du doigt, sans voler le tap
+
+/// Publie le déplacement du doigt pendant l'appui (nil au repos).
+///
+/// Un `DragGesture(minimumDistance: 0)` posé dans le label d'un `Button` avale le tap: le bouton
+/// ne se déclenche plus. Sur iOS 18+, un recognizer UIKit observe le doigt à côté de tout le
+/// reste. Sur iOS 17, le drag ne démarre qu'après quelques points: le tap passe, mais la forme
+/// ne grossit qu'une fois le doigt en mouvement.
+private struct PressTracking: ViewModifier {
+    let enabled: Bool
+    @Binding var drag: CGSize?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(PressObserver(enabled: enabled, drag: $drag))
+        } else {
+            content.simultaneousGesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { drag = $0.translation }
+                    .onEnded { _ in drag = nil },
+                including: enabled ? .all : .subviews)
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct PressObserver: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    @Binding var drag: CGSize?
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0
+        recognizer.allowableMovement = .greatestFiniteMagnitude
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let point = recognizer.location(in: nil)
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = point
+            drag = .zero
+        case .changed:
+            let start = context.coordinator.start
+            drag = CGSize(width: point.x - start.x, height: point.y - start.y)
+        default:
+            drag = nil
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var start = CGPoint.zero
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
         }
     }
 }

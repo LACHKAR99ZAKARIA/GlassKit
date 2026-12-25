@@ -79,7 +79,8 @@ Les images sont rendues en mode `template` (une seule couleur) dans une zone de 
 
 ```swift
 GlassTabBar(items: items, selection: $tab)
-    .glassTabBarBackground(.clear)   // .regular (défaut, givré) ou .clear (verre clair)
+    .glassTabBarBackground(.tinted(.blue.opacity(0.4)),      // ou .regular (défaut, givré), .clear
+                           search: .tinted(.orange.opacity(0.4)))  // bulle recherche à part (facultatif)
 ```
 
 `.clear` laisse passer presque tout ce qui défile derrière (plus de réfraction, moins de lisibilité). Sans effet sur la barre système de `GlassTabView` (le système décide).

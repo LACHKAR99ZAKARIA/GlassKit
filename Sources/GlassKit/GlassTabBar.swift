@@ -78,10 +78,33 @@ public enum GlassTabBarBackground: Sendable {
     case regular
     /// Verre clair, presque transparent: plus de réfraction, moins de lisibilité.
     case clear
+    /// Verre givré teinté d'une couleur. Baisse son opacité pour garder la transparence:
+    /// `.tinted(.blue.opacity(0.4))`.
+    case tinted(Color)
+
+    var isClear: Bool {
+        if case .clear = self { return true }
+        return false
+    }
+
+    var tint: GlassTint {
+        if case .tinted(let color) = self { return .custom(color) }
+        return .untinted
+    }
+
+    @available(iOS 26.0, *)
+    var glass: Glass {
+        switch self {
+        case .regular:           return .regular
+        case .clear:             return .clear
+        case .tinted(let color): return .regular.tint(color)
+        }
+    }
 }
 
 extension EnvironmentValues {
     @Entry var glassTabBarBackground: GlassTabBarBackground = .regular
+    @Entry var glassTabBarSearchBackground: GlassTabBarBackground? = nil
     @Entry var glassTabBarSelectedColor: Color? = nil
     @Entry var glassTabBarUnselectedColor: Color? = nil
     @Entry var glassTabReselect: ((Int) -> Void)? = nil
@@ -94,10 +117,13 @@ extension View {
         environment(\.glassTabReselect, action)
     }
 
-    /// Fond de la barre: `.regular` (givré, défaut) ou `.clear` (verre clair).
+    /// Fond de la barre: `.regular` (givré, défaut), `.clear` (verre clair) ou `.tinted(couleur)`.
+    /// `search` règle à part la bulle de recherche; sans lui, elle suit la barre.
     /// Sans effet sur la barre système de `GlassTabView` (le système décide).
-    public func glassTabBarBackground(_ background: GlassTabBarBackground) -> some View {
+    public func glassTabBarBackground(_ background: GlassTabBarBackground,
+                                      search: GlassTabBarBackground? = nil) -> some View {
         environment(\.glassTabBarBackground, background)
+            .environment(\.glassTabBarSearchBackground, search)
     }
 
     /// Couleurs des onglets, comme la configuration d'une `UITabBar` native.
@@ -119,6 +145,8 @@ public struct GlassTabBar: View {
     var compact: Bool                   // variante réduite: icônes seules
 
     @Environment(\.glassTabBarBackground) private var background
+    @Environment(\.glassTabBarSearchBackground) private var searchOverride
+    private var searchBackground: GlassTabBarBackground { searchOverride ?? background }
     @Environment(\.glassTabBarSelectedColor) private var selectedColor
     @Environment(\.glassTabBarUnselectedColor) private var unselectedColor
     @Environment(\.glassTabReselect) private var reselect
@@ -208,7 +236,6 @@ public struct GlassTabBar: View {
     @ViewBuilder
     private var fusionBackground: some View {
         if #available(iOS 26.0, *), fuses {
-            let glass: Glass = background == .clear ? .clear : .regular
             let size = searchPressed ? searchSide * 1.3 : searchSide
             GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 8) {
@@ -216,7 +243,7 @@ public struct GlassTabBar: View {
                         if isMinimized {
                             Color.clear
                         } else {
-                            Color.clear.glassEffect(glass, in: Capsule())
+                            Color.clear.glassEffect(background.glass, in: Capsule())
                         }
                     }
                     .frame(maxWidth: maxBarWidth)
@@ -226,7 +253,7 @@ public struct GlassTabBar: View {
                         .overlay {
                             Color.clear
                                 .frame(width: size, height: size)
-                                .glassEffect(glass.interactive(), in: Circle())
+                                .glassEffect(searchBackground.glass.interactive(), in: Circle())
                                 .offset(x: searchPressed ? -6 : 0)
                         }
                 }
@@ -243,7 +270,7 @@ public struct GlassTabBar: View {
             iconView(item.icon)
                 .foregroundStyle(selection == item.id ? selectedStyle : unselectedStyle)
         }
-        .buttonStyle(FusionPressStyle(side: searchSide, clear: background == .clear,
+        .buttonStyle(FusionPressStyle(side: searchSide, background: searchBackground,
                                       drawsGlass: !fuses, isPressed: $searchPressed))
         .accessibilityLabel(item.title)
         .accessibilityAddTraits(selection == item.id ? .isSelected : [])
@@ -275,7 +302,7 @@ public struct GlassTabBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassSurface(Circle(), tint: .untinted, interactive: true)
+        .glassSurface(Circle(), tint: background.tint, interactive: true, clear: background.isClear)
         .accessibilityLabel(item.title)
     }
 
@@ -345,7 +372,7 @@ public struct GlassTabBar: View {
                         }
                         .compositingGroup()
                 }
-                .modifier(CapsuleGlass(enabled: !fuses, clear: background == .clear))
+                .modifier(CapsuleGlass(enabled: !fuses, background: background))
 
                 // 2. La bulle: glass `clear` indépendant (hors de tout GlassEffectContainer,
                 // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
@@ -495,7 +522,7 @@ public struct GlassTabBar: View {
 /// Appui maintenu: la bulle grossit et s'avance vers la barre, jusqu'à la toucher.
 private struct FusionPressStyle: ButtonStyle {
     let side: CGFloat
-    let clear: Bool
+    let background: GlassTabBarBackground
     /// Faux quand le verre est peint par le fond fusionnant.
     let drawsGlass: Bool
     @Binding var isPressed: Bool
@@ -510,7 +537,7 @@ private struct FusionPressStyle: ButtonStyle {
                 configuration.label
                     .frame(width: size, height: size)
                     .contentShape(Circle())
-                    .modifier(CircleGlass(enabled: drawsGlass, clear: clear))
+                    .modifier(CircleGlass(enabled: drawsGlass, background: background))
                     .offset(x: pressed ? -6 : 0)
             }
             .animation(.spring(duration: 0.3, bounce: 0.35), value: pressed)
@@ -520,11 +547,11 @@ private struct FusionPressStyle: ButtonStyle {
 
 private struct CapsuleGlass: ViewModifier {
     let enabled: Bool
-    let clear: Bool
+    let background: GlassTabBarBackground
 
     func body(content: Content) -> some View {
         if enabled {
-            content.glassSurface(Capsule(), tint: .untinted, clear: clear)
+            content.glassSurface(Capsule(), tint: background.tint, clear: background.isClear)
         } else {
             content
         }
@@ -533,11 +560,11 @@ private struct CapsuleGlass: ViewModifier {
 
 private struct CircleGlass: ViewModifier {
     let enabled: Bool
-    let clear: Bool
+    let background: GlassTabBarBackground
 
     func body(content: Content) -> some View {
         if enabled {
-            content.glassSurface(Circle(), tint: .untinted, interactive: true, clear: clear)
+            content.glassSurface(Circle(), tint: background.tint, interactive: true, clear: background.isClear)
         } else {
             content
         }
