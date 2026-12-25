@@ -175,6 +175,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
         ZStack {
             shape.fill(.ultraThinMaterial)
             if let c = tint.color(isDark: isDark) { shape.fill(c) }
+            if !clear { FrostGrain().clipShape(shape) }
             shape.fill(LinearGradient(
                 colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0.0)],
                 startPoint: .top, endPoint: .bottom))
@@ -195,8 +196,11 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
                 }
             LiquidBackdrop(shape: shape, clear: clear)
             if let c = tint.color(isDark: isDark) { shape.fill(c) }
-            // Voile léger, pour garder les icônes lisibles.
-            if !clear { shape.fill((isDark ? Color.black : .white).opacity(0.16)) }
+            // Givre: voile laiteux (qui garde aussi les icônes lisibles) et grain.
+            if !clear {
+                shape.fill((isDark ? Color.black : .white).opacity(0.26))
+                FrostGrain().clipShape(shape)
+            }
             shape.fill(LinearGradient(
                 colors: [.white.opacity(isDark ? 0.08 : 0.18), .white.opacity(0.0)],
                 startPoint: .top, endPoint: .center))
@@ -282,6 +286,7 @@ private struct MergedGlass: View {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
                 if let tint = blobs.first?.tint { Rectangle().fill(tint) }
+                FrostGrain()
                 LinearGradient(colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0)],
                                startPoint: .top, endPoint: .bottom)
             }

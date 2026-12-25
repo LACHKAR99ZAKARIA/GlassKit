@@ -36,7 +36,7 @@ private struct MeshFace { var indices: (UInt32, UInt32, UInt32, UInt32); var w: 
 
 struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     let shape: S
-    /// Verre `clear`: moins de flou, bord plus courbé.
+    /// Verre `clear`: lisse, bord plus courbé. Sinon: givré (le fond est diffusé, pas flouté).
     let clear: Bool
 
     static var isAvailable: Bool {
@@ -50,7 +50,7 @@ struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     func makeUIView(context: Context) -> LiquidBackdropView { LiquidBackdropView() }
 
     func updateUIView(_ view: LiquidBackdropView, context: Context) {
-        view.configure(blur: clear ? 0.8 : 3, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
+        view.configure(blur: clear ? 0.8 : 1.2, bend: clear ? 16 : 20, frost: clear ? 0 : 4) { shape.path(in: $0).cgPath }
     }
 }
 
@@ -66,6 +66,8 @@ final class LiquidBackdropView: UIView {
     private var path: ((CGRect) -> CGPath)?
     private var blur: CGFloat = 3
     private var bend: CGFloat = 20
+    /// Amplitude (pt) de la diffusion givrée; 0 = verre lisse.
+    private var frost: CGFloat = 0
     private var builtSize = CGSize.zero
 
     override init(frame: CGRect) {
@@ -78,11 +80,12 @@ final class LiquidBackdropView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(blur: CGFloat, bend: CGFloat, path: @escaping (CGRect) -> CGPath) {
+    func configure(blur: CGFloat, bend: CGFloat, frost: CGFloat, path: @escaping (CGRect) -> CGPath) {
         self.path = path
-        if self.blur != blur || self.bend != bend || backdrop.layer.filters == nil {
+        if self.blur != blur || self.bend != bend || self.frost != frost || backdrop.layer.filters == nil {
             self.blur = blur
             self.bend = bend
+            self.frost = frost
             builtSize = .zero
             backdrop.layer.filters = [saturationFilter(1.15), blurFilter(blur)].compactMap { $0 }
         }
@@ -141,7 +144,12 @@ final class LiquidBackdropView: UIView {
                 if py < 0 { ny = -ny }
                 let t = max(0, min(1, 1 + distance / band))
                 let shift = amount * t * t
-                let from = CGPoint(x: u - nx * shift / size.width, y: v - ny * shift / size.height)
+                // Givre: chaque point va chercher le fond un peu à côté, au hasard (mais
+                // toujours le même hasard, pour que le verre ne scintille pas).
+                let grainX = Self.noise(column, row, 1) * frost
+                let grainY = Self.noise(column, row, 2) * frost
+                let from = CGPoint(x: u - (nx * shift - grainX) / size.width,
+                                   y: v - (ny * shift - grainY) / size.height)
                 vertices.append(MeshVertex(from: from, x: u, y: v, z: 0))
             }
         }
@@ -167,6 +175,14 @@ final class LiquidBackdropView: UIView {
         return result
     }
 
+    /// Pseudo-hasard stable dans -1...1.
+    private static func noise(_ x: Int, _ y: Int, _ seed: Int) -> CGFloat {
+        var h = UInt64(truncatingIfNeeded: x &* 374_761_393 &+ y &* 668_265_263 &+ seed &* 2_147_483_647)
+        h = (h ^ (h >> 13)) &* 1_274_126_177
+        h ^= h >> 16
+        return CGFloat(h % 2001) / 1000 - 1
+    }
+
     private func filter(_ name: String) -> NSObject? {
         (NSClassFromString("CAFilter") as? NSObject.Type)?
             .perform(filterSelector, with: name)?.takeUnretainedValue() as? NSObject
@@ -189,4 +205,34 @@ final class LiquidBackdropView: UIView {
                          forKey: "inputColorMatrix")
         return matrix
     }
+}
+
+// MARK: - Grain du givre
+
+/// Le grain fin d'un verre dépoli: une tuile de bruit clair/sombre, générée une fois.
+struct FrostGrain: View {
+    var body: some View {
+        Image(uiImage: Self.tile)
+            .resizable(resizingMode: .tile)
+            .allowsHitTesting(false)
+    }
+
+    private static let tile: UIImage = {
+        let side = 128
+        var generator = SystemRandomNumberGenerator()
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let white = Bool.random(using: &generator)
+            let alpha = UInt8.random(in: 0...34, using: &generator)
+            let value = white ? alpha : 0           // RGB prémultiplié
+            pixels[i] = value; pixels[i + 1] = value; pixels[i + 2] = value; pixels[i + 3] = alpha
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+                            bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                            provider: provider, decode: nil, shouldInterpolate: false,
+                            intent: .defaultIntent)!
+        return UIImage(cgImage: image, scale: 2, orientation: .up)
+    }()
 }
