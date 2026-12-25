@@ -336,8 +336,8 @@ public struct GlassTabBar: View {
             let lo = min(head, tail)
             let stretch = abs(head - tail)                       // en largeurs d'onglet
             // Capsule allongée comme la barre système: un peu plus large que son onglet.
-            let growX: CGFloat = lifted ? 36 : 10
-            let growY: CGFloat = lifted ? 16 : -2
+            let growX: CGFloat = lifted ? 18 : 10
+            let growY: CGFloat = lifted ? 10 : -2
             // Volume constant: plus elle s'étire, plus elle s'aplatit.
             let squash = min(stretch, 1.5) * 10
             let lensWidth = itemWidth * (1 + stretch) + growX
