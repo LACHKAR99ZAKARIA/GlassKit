@@ -335,13 +335,16 @@ public struct GlassTabBar: View {
             // Géométrie de la gomme: la lentille couvre de min(head, tail) à max(...) + 1 onglet.
             let lo = min(head, tail)
             let stretch = abs(head - tail)                       // en largeurs d'onglet
-            let growX: CGFloat = lifted ? 12 : 0
-            let growY: CGFloat = lifted ? 22 : 0
+            // Capsule allongée comme la barre système: un peu plus large que son onglet.
+            let growX: CGFloat = lifted ? 36 : 10
+            let growY: CGFloat = lifted ? 16 : -2
             // Volume constant: plus elle s'étire, plus elle s'aplatit.
             let squash = min(stretch, 1.5) * 10
             let lensWidth = itemWidth * (1 + stretch) + growX
             let lensHeight = max(geo.size.height * 0.6, geo.size.height - inset * 2 + growY - squash)
-            let lensX = inset + lo * itemWidth - growX / 2
+            // Au repos elle reste dans la barre, même sur les onglets des extrémités.
+            let centeredX = inset + lo * itemWidth - growX / 2
+            let lensX = lifted ? centeredX : min(max(centeredX, inset), geo.size.width - inset - lensWidth)
             let lensY = (geo.size.height - lensHeight) / 2
 
             ZStack(alignment: .topLeading) {
@@ -384,7 +387,7 @@ public struct GlassTabBar: View {
                         tabLabel(item, selected: true)
                             .frame(width: itemWidth)
                             // coordonnées de la bulle = coordonnées de la barre - son origine
-                            .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
+                            .offset(x: inset + CGFloat(index) * itemWidth - lensX)
                     }
                 }
                 .frame(width: lensWidth, height: lensHeight, alignment: .leading)
