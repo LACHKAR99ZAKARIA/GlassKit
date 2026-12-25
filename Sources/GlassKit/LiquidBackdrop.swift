@@ -50,7 +50,7 @@ struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     func makeUIView(context: Context) -> LiquidBackdropView { LiquidBackdropView() }
 
     func updateUIView(_ view: LiquidBackdropView, context: Context) {
-        view.configure(blur: 0, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
+        view.configure(blur: clear ? 0.8 : 3, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
     }
 }
 
