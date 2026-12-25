@@ -185,6 +185,11 @@ public struct GlassTabBar: View {
     private var maxBarWidth: CGFloat {
         isPadLayout ? CGFloat(barItems.count) * 120 + inset * 2 : .infinity
     }
+    /// Barre dessinée sans onglet recherche: ajustée au nombre d'onglets et centrée, comme la
+    /// barre système (100 pt par onglet), sans dépasser l'écran.
+    private var glassMaxWidth: CGFloat {
+        searchItem == nil && !isPadLayout ? CGFloat(barItems.count) * 100 + inset * 2 : maxBarWidth
+    }
 
     /// Le ressort mou du bord arrière: c'est lui qui donne l'effet gomme (drag seulement).
     private static let gum = Animation.interpolatingSpring(mass: 1, stiffness: 170, damping: 15)
@@ -419,7 +424,7 @@ public struct GlassTabBar: View {
             .gesture(dragGesture(itemWidth: itemWidth))
         }
         .frame(height: barHeight)
-        .frame(maxWidth: maxBarWidth)
+        .frame(maxWidth: glassMaxWidth)
         .onChange(of: selection) { _, new in
             // Changement venu de l'extérieur (ou d'un tap, déjà géré): glissement vif.
             // Si le geste a déjà placé le bord arrière sur la cible, on n'y touche pas.
