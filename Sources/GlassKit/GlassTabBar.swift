@@ -168,6 +168,12 @@ public struct GlassTabBar: View {
 
     private let inset: CGFloat = 4
 
+    /// Vrai quand le verre est dessiné par GlassKit (avant iOS 26, ou forcé).
+    private var drawsFallback: Bool {
+        if #available(iOS 26.0, *) { return forceFallback }
+        return true
+    }
+
     /// Les onglets de la capsule; celui de recherche est à part.
     private var barItems: [GlassTabItem] { items.filter { $0.role != .search } }
     private var searchItem: GlassTabItem? { items.first { $0.role == .search } }
@@ -367,7 +373,7 @@ public struct GlassTabBar: View {
                 // Soulevée: le long du bord de la bulle, les libellés restent dessous pour que
                 // le verre les réfracte. Ils sont à la couleur de la sélection, pour que
                 // l'image déformée ne tranche pas avec l'icône principale.
-                if lifted && showsLens {
+                if lifted && showsLens && !drawsFallback {
                     barRow(selected: true, itemWidth: itemWidth, size: geo.size)
                         // Resserrée autour du centre de la bulle: près du bord, ce qui est
                         // juste dehors apparaît dedans, décalé, comme à travers une lentille.
@@ -402,6 +408,23 @@ public struct GlassTabBar: View {
                     }
                 }
                 .frame(width: lensWidth, height: lensHeight, alignment: .leading)
+                // Avant iOS 26, le verre ne sait pas dédoubler les icônes: on dessine la
+                // deuxième image en entier, agrandie et translucide, derrière la première.
+                .background {
+                    if lifted && drawsFallback {
+                        ZStack(alignment: .leading) {
+                            ForEach(Array(barItems.enumerated()), id: \.element.id) { index, item in
+                                tabLabel(item, selected: true)
+                                    .frame(width: itemWidth)
+                                    .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
+                            }
+                        }
+                        .frame(width: lensWidth, height: lensHeight, alignment: .leading)
+                        .scaleEffect(1.35)
+                        .opacity(0.35)
+                        .accessibilityHidden(true)
+                    }
+                }
                 .clipShape(Capsule())
                 // Comme la barre système: au repos une simple pastille, le verre
                 // n'apparaît que sous le doigt.
