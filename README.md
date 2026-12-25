@@ -9,7 +9,7 @@ Surface de verre et tab bar "liquid glass" en SwiftUI pur, avec un repli dessin√
 ## Installation (Swift Package Manager)
 
 ```swift
-.package(url: "https://github.com/LACHKAR99ZAKARIA/GlassKit.git", from: "1.0.5")
+.package(url: "https://github.com/LACHKAR99ZAKARIA/GlassKit.git", from: "1.0.6")
 ```
 
 Puis `import GlassKit`.
