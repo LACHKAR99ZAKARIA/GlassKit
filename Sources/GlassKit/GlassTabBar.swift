@@ -399,31 +399,16 @@ public struct GlassTabBar: View {
                 // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
                 // recouvre, en accent, à la même taille, nets: c'est ça qui rend lisible
                 // l'icône même à moitié couverte, au bord. Taille = frame (pas de scaleEffect).
-                ZStack(alignment: .leading) {
-                    ForEach(Array(barItems.enumerated()), id: \.element.id) { index, item in
-                        tabLabel(item, selected: true)
-                            .frame(width: itemWidth)
-                            // coordonnées de la bulle = coordonnées de la barre - son origine
-                            .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
-                    }
-                }
-                .frame(width: lensWidth, height: lensHeight, alignment: .leading)
-                // Avant iOS 26, le verre ne sait pas dédoubler les icônes: on dessine la
-                // deuxième image en entier, agrandie et translucide, derrière la première.
-                .background {
-                    if lifted && drawsFallback {
-                        ZStack(alignment: .leading) {
-                            ForEach(Array(barItems.enumerated()), id: \.element.id) { index, item in
-                                tabLabel(item, selected: true)
-                                    .frame(width: itemWidth)
-                                    .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
-                            }
+                lensContent(refracted: lifted && drawsFallback) { color in
+                    ZStack(alignment: .leading) {
+                        ForEach(Array(barItems.enumerated()), id: \.element.id) { index, item in
+                            tabLabel(item, selected: true, color: color)
+                                .frame(width: itemWidth)
+                                // coordonnées de la bulle = coordonnées de la barre - son origine
+                                .offset(x: (CGFloat(index) - lo) * itemWidth + growX / 2)
                         }
-                        .frame(width: lensWidth, height: lensHeight, alignment: .leading)
-                        .scaleEffect(1.35)
-                        .opacity(0.35)
-                        .accessibilityHidden(true)
                     }
+                    .frame(width: lensWidth, height: lensHeight, alignment: .leading)
                 }
                 .clipShape(Capsule())
                 // Comme la barre système: au repos une simple pastille, le verre
@@ -478,6 +463,40 @@ public struct GlassTabBar: View {
         }
     }
 
+    /// Bandes du bord réfracté, du contour vers le centre: plus on est près du contour,
+    /// plus le contenu est resserré, ce qui imite la courbure d'une lentille.
+    private static let rim: [(inset: CGFloat, width: CGFloat, scale: CGFloat)] = [
+        (0, 6, 0.68), (6, 5, 0.79), (11, 5, 0.90),
+    ]
+
+    /// Le contenu de la bulle. `refracted` (avant iOS 26, sous le doigt): net au centre;
+    /// au bord, resserré avec des franges de couleur, comme le verre système.
+    @ViewBuilder
+    private func lensContent<Row: View>(refracted: Bool,
+                                        @ViewBuilder row: @escaping (Color?) -> Row) -> some View {
+        if refracted {
+            ZStack {
+                row(nil).mask { Capsule().inset(by: 16) }
+                ForEach(Self.rim.indices, id: \.self) { index in
+                    let band = Self.rim[index]
+                    ZStack {
+                        fringe(row(.cyan), scale: band.scale + 0.05)
+                        fringe(row(.pink), scale: band.scale - 0.05)
+                        fringe(row(.yellow), scale: band.scale - 0.025)
+                        fringe(row(nil), scale: band.scale)
+                    }
+                    .mask { Capsule().inset(by: band.inset).strokeBorder(lineWidth: band.width) }
+                }
+            }
+        } else {
+            row(nil)
+        }
+    }
+
+    private func fringe(_ row: some View, scale: CGFloat) -> some View {
+        row.scaleEffect(x: scale, y: (1 + scale) / 2)
+    }
+
     /// Les onglets de la capsule, d'une seule couleur.
     private func barRow(selected: Bool, itemWidth: CGFloat, size: CGSize) -> some View {
         HStack(spacing: 0) {
@@ -490,7 +509,7 @@ public struct GlassTabBar: View {
         .frame(width: size.width, height: size.height)
     }
 
-    private func tabLabel(_ item: GlassTabItem, selected: Bool) -> some View {
+    private func tabLabel(_ item: GlassTabItem, selected: Bool, color: Color? = nil) -> some View {
         VStack(spacing: 2) {
             if isPadLayout && !compact {
                 Text(item.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
@@ -501,7 +520,7 @@ public struct GlassTabBar: View {
                 }
             }
         }
-        .foregroundStyle(selected ? selectedStyle : unselectedStyle)
+        .foregroundStyle(color.map { AnyShapeStyle($0) } ?? (selected ? selectedStyle : unselectedStyle))
     }
 
     /// Par défaut le style `.tint` suit `.tint(_:)` comme un TabView natif.
