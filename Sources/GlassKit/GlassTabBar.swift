@@ -336,7 +336,8 @@ public struct GlassTabBar: View {
                             // 65 % seulement: il faut que le verre ait encore quelque chose à
                             // réfracter, sinon la bulle devient un aplat pâle sans effet.
                             Capsule()
-                                .fill(lifted ? RadialGradient(colors: [.black.opacity(0.1), .black], center: .center, startRadius: .infinity, endRadius: .infinity) : RadialGradient(colors: [.black], center: .center, startRadius: .infinity, endRadius: .infinity))
+                                // Une simple opacité: elle s'anime sans artefact à l'appui.
+                                .fill(Color.black.opacity(lifted ? 0.1 : 1))
                                 .frame(width: lensWidth, height: lensHeight)
                                 .offset(x: lensX, y: lensY)
                                 .opacity(showsLens ? 1 : 0)
