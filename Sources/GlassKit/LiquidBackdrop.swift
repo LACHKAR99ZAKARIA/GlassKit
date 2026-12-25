@@ -36,7 +36,7 @@ private struct MeshFace { var indices: (UInt32, UInt32, UInt32, UInt32); var w: 
 
 struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     let shape: S
-    /// Verre `clear`: moins de flou, bord plus courbé.
+    /// Verre `clear`: presque net, bord plus courbé. Sinon: fond diffusé (le givre: voile et grain).
     let clear: Bool
 
     static var isAvailable: Bool {
@@ -50,7 +50,7 @@ struct LiquidBackdrop<S: InsettableShape>: UIViewRepresentable {
     func makeUIView(context: Context) -> LiquidBackdropView { LiquidBackdropView() }
 
     func updateUIView(_ view: LiquidBackdropView, context: Context) {
-        view.configure(blur: clear ? 0.8 : 3, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
+        view.configure(blur: clear ? 0.8 : 4, bend: clear ? 16 : 20) { shape.path(in: $0).cgPath }
     }
 }
 
@@ -189,4 +189,34 @@ final class LiquidBackdropView: UIView {
                          forKey: "inputColorMatrix")
         return matrix
     }
+}
+
+// MARK: - Grain du givre
+
+/// Le grain fin d'un verre dépoli: une tuile de bruit clair/sombre, générée une fois.
+struct FrostGrain: View {
+    var body: some View {
+        Image(uiImage: Self.tile)
+            .resizable(resizingMode: .tile)
+            .allowsHitTesting(false)
+    }
+
+    private static let tile: UIImage = {
+        let side = 128
+        var generator = SystemRandomNumberGenerator()
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let white = Bool.random(using: &generator)
+            let alpha = UInt8.random(in: 0...34, using: &generator)
+            let value = white ? alpha : 0           // RGB prémultiplié
+            pixels[i] = value; pixels[i + 1] = value; pixels[i + 2] = value; pixels[i + 3] = alpha
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+                            bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                            provider: provider, decode: nil, shouldInterpolate: false,
+                            intent: .defaultIntent)!
+        return UIImage(cgImage: image, scale: 2, orientation: .up)
+    }()
 }
