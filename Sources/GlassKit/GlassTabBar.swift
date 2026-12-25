@@ -362,8 +362,7 @@ public struct GlassTabBar: View {
                         .overlay(alignment: .topLeading) {
                             // Au repos, les libellés de la barre sont retirés sous toute la
                             // bulle. Soulevée, ils restent le long de son bord: le verre les
-                            // réfracte et la double image n'apparaît qu'aux extrémités, jamais
-                            // au centre.
+                            // réfracte.
                             Capsule()
                                 .padding(lifted ? 16 : 0)
                                 .blur(radius: lifted ? 5 : 0)
@@ -390,7 +389,15 @@ public struct GlassTabBar: View {
                 }
                 .frame(width: lensWidth, height: lensHeight, alignment: .leading)
                 .clipShape(Capsule())
-                .glassSurface(Capsule(), tint: .untinted, clear: true)
+                // Comme la barre système: au repos une simple pastille, le verre
+                // n'apparaît que sous le doigt.
+                .background {
+                    if lifted {
+                        Color.clear.glassSurface(Capsule(), tint: .untinted, clear: true)
+                    } else {
+                        Capsule().fill(Color.primary.opacity(0.08))
+                    }
+                }
                 .offset(x: lensX, y: lensY)
                 .opacity(showsLens ? 1 : 0)
                 .allowsHitTesting(false)
@@ -454,7 +461,7 @@ public struct GlassTabBar: View {
     }
 
     private var unselectedStyle: AnyShapeStyle {
-        AnyShapeStyle(unselectedColor ?? Color.primary.opacity(0.65))
+        AnyShapeStyle(unselectedColor ?? Color.primary)
     }
 
     /// Équivalent de TabSelectionRecognizer: un seul geste pour tap ET drag.
