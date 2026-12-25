@@ -349,31 +349,41 @@ public struct GlassTabBar: View {
                 // Les libellés de la barre sont ATTÉNUÉS là où passe la bulle: assez pour que le
                 // verre ne déforme pas jusqu'à rendre l'icône de bord illisible, pas assez pour
                 // qu'il n'ait plus rien à réfracter (la bulle perdrait son effet verre).
-                HStack(spacing: 0) {
-                    ForEach(barItems) { item in
-                        tabLabel(item, selected: false)
-                            .frame(width: itemWidth)
+                barRow(selected: false, itemWidth: itemWidth, size: geo.size)
+                    .mask {
+                        Rectangle()
+                            .overlay(alignment: .topLeading) {
+                                // Retirés sous toute la bulle: c'est elle qui les dessine.
+                                Capsule()
+                                    .frame(width: lensWidth, height: lensHeight)
+                                    .offset(x: lensX, y: lensY)
+                                    .opacity(showsLens ? 1 : 0)
+                                    .blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
                     }
-                }
-                .padding(.horizontal, inset)
-                .frame(width: geo.size.width, height: geo.size.height)
-                .mask {
-                    Rectangle()
-                        .overlay(alignment: .topLeading) {
-                            // Au repos, les libellés de la barre sont retirés sous toute la
-                            // bulle. Soulevée, ils restent le long de son bord: le verre les
-                            // réfracte.
+                    .modifier(CapsuleGlass(enabled: !fuses, background: background))
+
+                // Soulevée: le long du bord de la bulle, les libellés restent dessous pour que
+                // le verre les réfracte. Ils sont à la couleur de la sélection, pour que
+                // l'image déformée ne tranche pas avec l'icône principale.
+                if lifted && showsLens {
+                    barRow(selected: true, itemWidth: itemWidth, size: geo.size)
+                        .mask(alignment: .topLeading) {
                             Capsule()
-                                .padding(lifted ? 16 : 0)
-                                .blur(radius: lifted ? 5 : 0)
+                                .overlay {
+                                    Capsule()
+                                        .padding(16)
+                                        .blur(radius: 5)
+                                        .blendMode(.destinationOut)
+                                }
+                                .compositingGroup()
                                 .frame(width: lensWidth, height: lensHeight)
                                 .offset(x: lensX, y: lensY)
-                                .opacity(showsLens ? 1 : 0)
-                                .blendMode(.destinationOut)
                         }
-                        .compositingGroup()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                .modifier(CapsuleGlass(enabled: !fuses, background: background))
 
                 // 2. La bulle: glass `clear` indépendant (hors de tout GlassEffectContainer,
                 // qui la fusionnerait avec la barre). Son contenu = les onglets qu'elle
@@ -439,6 +449,18 @@ public struct GlassTabBar: View {
         case .view(let view):
             view.frame(width: side, height: side)
         }
+    }
+
+    /// Les onglets de la capsule, d'une seule couleur.
+    private func barRow(selected: Bool, itemWidth: CGFloat, size: CGSize) -> some View {
+        HStack(spacing: 0) {
+            ForEach(barItems) { item in
+                tabLabel(item, selected: selected)
+                    .frame(width: itemWidth)
+            }
+        }
+        .padding(.horizontal, inset)
+        .frame(width: size.width, height: size.height)
     }
 
     private func tabLabel(_ item: GlassTabItem, selected: Bool) -> some View {
