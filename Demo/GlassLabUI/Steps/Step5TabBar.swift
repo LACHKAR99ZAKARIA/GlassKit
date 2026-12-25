@@ -20,6 +20,7 @@ struct Step5TabBar: View {
     @State private var barFond: Fond = .regular
     @State private var searchFond: Fond = .regular
     @State private var native = true
+    @State private var lens = true
     enum Palette: String, CaseIterable { case system, orange, custom }
     @State private var palette: Palette = .system
 
@@ -65,6 +66,7 @@ struct Step5TabBar: View {
                     GlassTabBar(items: items, selection: $selection, compact: compact)
                         // Comme un TabView natif: `.tint` colore l'onglet sélectionné.
                         .glassTabBarStyle(native ? .automatic : .custom)
+                        .glassTabBarLens(lens)
                         .glassTabBarBackground(barFond.background(.blue),
                                                search: searchFond.background(.orange))
                         .tint(palette == .orange ? .orange : nil)
@@ -77,6 +79,7 @@ struct Step5TabBar: View {
                 }
             },
             controls: {
+                Toggle("Loupe sous le doigt (iOS < 26)", isOn: $lens)
                 Toggle("Barre native (iOS 26+)", isOn: $native)
                 Toggle("Compacte (icônes seules)", isOn: $compact)
                 LabeledContent("Fond barre") { fondPicker($barFond) }

@@ -131,6 +131,7 @@ Sur iOS 26+, `GlassEffectContainer` fusionne les formes proches. Avant, GlassKit
 |---|---|
 | Couleur de l'onglet sélectionné, comme un `TabView` natif | `.tint(_:)` sur la barre ou un parent (défaut: le `tint` de l'environnement) |
 | Couleurs explicites | `.glassTabBarColors(selected:unselected:)` |
+| Couper la loupe sous le doigt (avant iOS 26) | `.glassTabBarLens(false)` |
 | Teinte du verre | `glassSurface(_, tint: .panel / .untinted / .clear / .custom(Color))` |
 
 ### Tester le repli sur un simulateur récent

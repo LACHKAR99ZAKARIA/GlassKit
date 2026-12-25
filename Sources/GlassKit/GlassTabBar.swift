@@ -108,6 +108,7 @@ extension EnvironmentValues {
     @Entry var glassTabBarSelectedColor: Color? = nil
     @Entry var glassTabBarUnselectedColor: Color? = nil
     @Entry var glassTabReselect: ((Int) -> Void)? = nil
+    @Entry var glassTabBarLens = true
 }
 
 extension View {
@@ -124,6 +125,13 @@ extension View {
                                       search: GlassTabBarBackground? = nil) -> some View {
         environment(\.glassTabBarBackground, background)
             .environment(\.glassTabBarSearchBackground, search)
+    }
+
+    /// Avant iOS 26 (et avec `glassForceFallback`): `false` coupe la loupe en verre qui se
+    /// soulève sous le doigt; seule la pastille glisse d'un onglet à l'autre.
+    /// Sans effet sur le verre natif d'iOS 26+.
+    public func glassTabBarLens(_ enabled: Bool) -> some View {
+        environment(\.glassTabBarLens, enabled)
     }
 
     /// Couleurs des onglets, comme la configuration d'une `UITabBar` native.
@@ -201,6 +209,13 @@ public struct GlassTabBar: View {
 
     @Environment(\.glassTabBarStyle) private var style
     @Environment(\.glassForceFallback) private var forceFallback
+    @Environment(\.glassTabBarLens) private var lensEnabled
+
+    /// Faux quand la loupe est coupée et que le verre est dessiné (pas natif).
+    private var lensLifts: Bool {
+        if #available(iOS 26.0, *), !forceFallback { return true }
+        return lensEnabled
+    }
 
     @Environment(\.glassTabBarMinimizer) private var minimizer
 
@@ -336,7 +351,7 @@ public struct GlassTabBar: View {
             let tail = tailPos ?? restPosition
             // Recherche sélectionnée: pas de lentille sur la capsule.
             let showsLens = selectedIndex != nil || isDragging || self.lifted
-            let lifted = self.lifted
+            let lifted = self.lifted && lensLifts
 
             // Géométrie de la gomme: la lentille couvre de min(head, tail) à max(...) + 1 onglet.
             let lo = min(head, tail)
