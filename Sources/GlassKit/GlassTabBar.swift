@@ -369,6 +369,10 @@ public struct GlassTabBar: View {
                 // l'image déformée ne tranche pas avec l'icône principale.
                 if lifted && showsLens {
                     barRow(selected: true, itemWidth: itemWidth, size: geo.size)
+                        // Resserrée autour du centre de la bulle: près du bord, ce qui est
+                        // juste dehors apparaît dedans, décalé, comme à travers une lentille.
+                        .scaleEffect(x: 0.8, y: 0.88, anchor: UnitPoint(
+                            x: (lensX + lensWidth / 2) / geo.size.width, y: 0.5))
                         .mask(alignment: .topLeading) {
                             Capsule()
                                 .overlay {
