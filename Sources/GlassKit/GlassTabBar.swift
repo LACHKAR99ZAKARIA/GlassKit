@@ -312,10 +312,11 @@ public struct GlassTabBar: View {
     }
 
     /// La barre repliée: l'onglet courant seul (pendant la recherche, le dernier visité).
-    /// Un tap la redéploie.
+    /// Un tap la redéploie et sélectionne son onglet (depuis la recherche, on y revient).
     private func bubble(_ item: GlassTabItem) -> some View {
         Button {
             minimizer.isMinimized = false
+            selection = item.id
         } label: {
             iconView(item.icon)
                 .foregroundStyle(item.id == selection ? selectedStyle : unselectedStyle)
