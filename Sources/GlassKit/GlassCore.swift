@@ -111,8 +111,7 @@ extension View {
 
 // MARK: - 5. Le fallback dessiné
 
-/// Fond → teinte → reflet → bord lumineux → ombre. Le fond est réfracté par `LiquidBackdrop`
-/// (API privées), ou simplement flouté avec `.glassRefraction(false)`.
+/// Fond flouté (`Material`) → teinte → reflet → bord lumineux → ombre. API publiques seulement.
 struct FallbackGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     let tint: GlassTint
@@ -124,12 +123,6 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
     @State private var drag: CGSize?
     @State private var size = CGSize.zero
     @Environment(\.glassInFallbackGroup) private var inGroup
-    @Environment(\.glassRefraction) private var refraction
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    private var refracts: Bool {
-        refraction && !reduceTransparency && LiquidBackdrop<S>.isAvailable
-    }
 
     func body(content: Content) -> some View {
         content
@@ -142,7 +135,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
             }
             .background {
                 if !inGroup {
-                    if refracts { refractiveLayers } else { blurLayers }
+                    blurLayers
                 }
             }
             .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
@@ -173,46 +166,19 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
 
     private var blurLayers: some View {
         ZStack {
-            shape.fill(.ultraThinMaterial)
+            // `clear`: pas de flou, ce qui est dessous reste net (la loupe de la barre).
+            if clear {
+                shape.fill(.white.opacity(isDark ? 0.08 : 0.14))
+            } else {
+                shape.fill(.ultraThinMaterial)
+            }
             if let c = tint.color(isDark: isDark) { shape.fill(c) }
             shape.fill(LinearGradient(
-                colors: [.white.opacity(isDark ? 0.10 : 0.35), .white.opacity(0.0)],
+                colors: [.white.opacity(isDark ? 0.10 : clear ? 0.18 : 0.35), .white.opacity(0.0)],
                 startPoint: .top, endPoint: .bottom))
             rim
         }
         .shadow(color: .black.opacity(isDark ? 0.40 : 0.14), radius: 14, y: 6)
-    }
-
-    private var refractiveLayers: some View {
-        ZStack {
-            // L'ombre seule, évidée: elle ne doit pas assombrir ce que le verre réfracte.
-            shape.fill(.black)
-                .shadow(color: .black.opacity(isDark ? 0.45 : 0.18), radius: 14, y: 6)
-                .mask {
-                    Rectangle().padding(-40)
-                        .overlay { shape.blendMode(.destinationOut) }
-                        .compositingGroup()
-                }
-            LiquidBackdrop(shape: shape, clear: clear)
-            if let c = tint.color(isDark: isDark) { shape.fill(c) }
-            // Voile très léger: le verre reste lumineux et coloré, comme le verre système.
-            if !clear {
-                shape.fill((isDark ? Color.black : .white).opacity(0.10))
-                // Reflet allongé près du bord haut.
-                shape.inset(by: 5)
-                    .fill(LinearGradient(colors: [.white.opacity(isDark ? 0.10 : 0.35), .clear],
-                                         startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.4)))
-                    .blur(radius: 2)
-            }
-            shape.fill(LinearGradient(
-                colors: [.white.opacity(isDark ? 0.08 : 0.18), .white.opacity(0.0)],
-                startPoint: .top, endPoint: .center))
-            // Reflet diffus sur l'épaisseur du bord.
-            shape.strokeBorder(.white.opacity(isDark ? 0.14 : 0.35), lineWidth: 4)
-                .blur(radius: 3)
-                .clipShape(shape)
-            rim
-        }
     }
 
     private var rim: some View {
@@ -229,7 +195,7 @@ struct FallbackGlass<S: InsettableShape>: ViewModifier {
 // MARK: - 6. Groupe / fusion de formes
 
 /// Natif → `GlassEffectContainer`: deux formes plus proches que `spacing` fusionnent
-/// en une goutte. Fallback → fusion "metaball" dessinée (sans réfraction).
+/// en une goutte. Fallback → fusion "metaball" dessinée.
 public struct GlassGroup<Content: View>: View {
     public var spacing: CGFloat
     private let content: Content

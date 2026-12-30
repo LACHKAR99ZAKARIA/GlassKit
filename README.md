@@ -111,19 +111,13 @@ ScrollView { … }
 
 En descendant, la barre se replie en une bulle avec l'onglet courant (dans l'onglet recherche : le dernier visité, à côté de la loupe); elle revient en remontant, en haut de liste ou au tap. iPhone seulement. Dans un `GlassTabView` natif, c'est le repli du système (`tabBarMinimizeBehavior`).
 
-### Verre réfractant avant iOS 26
+### Rendu avant iOS 26
 
-Sur iOS 17 et 18, le verre déforme le contenu qui passe derrière lui, comme le fait Telegram. Cela repose sur des **API privées** de Core Animation (`CABackdropLayer`, `CAFilter`, `CAMutableMeshTransform`): Apple peut refuser l'app à la review, et une mise à jour peut les changer. Pour rester sur des API publiques (flou simple):
-
-```swift
-ContentView().glassRefraction(false)
-```
-
-Le flou simple est aussi utilisé avec « Réduire la transparence ». Les formes fusionnées d'un `GlassGroup` sont floutées, sans réfraction.
+Sur iOS 17 à 25, le verre est un flou (`Material`) avec teinte, reflet, bord lumineux et ombre. Il ne déforme pas ce qui passe derrière: SwiftUI et UIKit n'offrent pas d'API publique pour cela.
 
 ### Fusion de formes (`GlassGroup`)
 
-Sur iOS 26+, `GlassEffectContainer` fusionne les formes proches. Avant, GlassKit dessine la même fusion (un seul verre découpé par l'union "liquide" des formes), sans réfraction. La fusion dessinée suit les changements de position (drag, slider) mais n'interpole pas une animation `withAnimation`.
+Sur iOS 26+, `GlassEffectContainer` fusionne les formes proches. Avant, GlassKit dessine la même fusion (un seul verre découpé par l'union "liquide" des formes). La fusion dessinée suit les changements de position (drag, slider) mais n'interpole pas une animation `withAnimation`.
 
 ### Couleurs de la tab bar
 
@@ -155,7 +149,7 @@ view.environment(\.glassForceFallback, true)
 
 ## Limites
 
-- Pas de réfraction dans le repli (elle demande des API privées).
+- Pas de réfraction dans le repli (aucune API publique ne la permet).
 - Pas de réglage du rayon de flou natif ni de la luminosité adaptative.
 - Seule la variante iOS 27 a été testée sur simulateur; le repli se teste avec `glassForceFallback`.
 
